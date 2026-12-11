@@ -167,7 +167,8 @@ FrameSource ─► Detector ─► Tracker ─► Projector ─► [PoseEstimato
 - **Detector** is an interface (ADR-0004): `RemoteDetector` calls the inference service; `LocalDetector` loads TensorRT/Ultralytics on a Jetson. Edge code never assumes a GPU.
 - **Projector.** Ray through the feet point (bottom-centre of the box; box centre when the camera pitch is steeper than 60° or the class is `person_down`) intersected with the ground plane `z = 0`. `ground_sigma` grows with distance and pixel footprint, plus 0.3 m for the feet-point error. Also computes the sensor's **footprint** (visible ground polygon), clipped per zone, for coverage.
 - **Zone split.** Each track goes to the zone containing its ground position; the edge publishes one `tracks` message per zone its footprint touches. This is how partitioning by zone starts at the source.
-- **Counting.** If `FP_COUNTER_MODEL` is set, the edge runs T's `CrowdCounter` on the frame and projects the density map into ground cells (`cell_counts`); otherwise central counts tracks.
+- **Counting.** If `FP_COUNTER_MODEL` is set, the edge runs T's `CrowdCounter` on the frame and projects the density map into ground cells (`cell_counts`); otherwise central counts tracks. Counting by detection undercounts in exactly the critical regime (≥ 4 people/m², and tiny people seen from drones), so the counter is **required for drone sensors and dense zones**, not optional; counting tracks is its rule twin.
+- **Input size** is per sensor (`FP_DETECTOR_IMGSZ`, default 640). Drone sensors may need 1280 or 2×2 tiling because people are a few pixels tall from 50–70 m (section 17); decided after the first realism test (section 19, point 7).
 - **Analyzers hosted here** (`FP_EDGE_ANALYZERS`): cheap per-sensor rules, e.g. intrusion and lying persistence. Which analyzer runs at the edge or at the centre is configuration (section 12).
 - **Ring buffer:** the last 30 s of received JPEGs in memory (~25 MB at 5 fps). Serves clip requests and live view leases. Video leaves the edge only on request.
 - **Rate:** reads `fp/sensor/{sensor}/rate` from central and forwards it to its camera (`dev/cam/{sensor}/rate`).
@@ -179,7 +180,7 @@ The laptop-only shared GPU (ADR-0004). Stateless HTTP:
 
 | Endpoint | In | Out |
 |---|---|---|
-| `POST /v1/detect?model=fp-person-det@1.0.0` | `image/jpeg` body (the edge forwards the frame bytes, no re-encode) | `{"model", "ms", "boxes": [{"x1","y1","x2","y2","conf","cls"}]}` |
+| `POST /v1/detect?model=fp-person-det@1.0.0&imgsz=640&tiles=1` | `image/jpeg` body (the edge forwards the frame bytes, no re-encode) | `{"model", "ms", "boxes": [{"x1","y1","x2","y2","conf","cls"}]}` |
 | `POST /v1/pose?model=…` | multipart: image + boxes JSON | `{"model", "ms", "keypoints": [[[u,v,c]×17]…]}` |
 | `GET /v1/models` | — | loaded models and their cards |
 | `GET /healthz` | — | 200 when models are loaded |
@@ -195,7 +196,7 @@ Owns the zones in `FP_ZONES` (demo: all). All state is keyed by zone. Modules:
 3. **Analyzers hosted here** (`FP_CENTRAL_ANALYZERS`): T's per-sensor temporal models (fallen person, fight, moshpit) on `SensorWindow`s at 2 Hz, and zone analyzers (critical density) on the ground-map history at 1 Hz. Their outputs are candidates attributed to the sensor (or `fusion` for zone analyzers) and activities.
 4. **Fusion and raising.** A candidate raises an incident when:
    - **two sources:** a candidate of the same type from another sensor within `max(3 m, 2·σ_combined)` and 3 s; or
-   - **persistence:** the same sensor keeps producing it for `persist_s` (type-specific, defaults: intrusion 2 s, fallen person 5 s, fight 3 s; density analyzers bring their own N seconds).
+   - **persistence:** the same sensor keeps producing it for `persist_s` (type-specific). Analyzers that already require the signal over time (fallen person, fight, critical density) get `persist_s` = 1 s, so time is not counted twice and a single-source incident is not delayed; frame-level rules (intrusion) get 2 s.
    A new candidate within 5 m of an open incident of the same type attaches to it as a source instead of raising a new one. **Stage context never blocks raising** for fallen person, fight and flight from a point (DD §9.3); it is an input only to the moshpit analyzer and can only raise a level.
 5. **Incident manager.** State machine, levels, timers, assignments, recommended actions from `procedures.yaml`, alerts per zone and role (section 7.6), escalation (section 10). Publishes the retained incident state.
 6. **Rate requests.** Sets `fp/sensor/{sensor}/rate`: 5 fps for sensors with an open candidate, open incident in their footprint, or a live view lease; 1–2 fps otherwise. The simulator's budget does the rest.
@@ -566,7 +567,7 @@ Splits are by episode, never by frame. The test hold-out keeps zones, camera hei
 **episode.json**
 ```jsonc
 {"episode_id": "ep-0042", "kind": "clip",        // "still": 1 frame per camera, many cameras; "clip": a sequence
- "seed": 91823, "zone": "main-front", "duration_s": 20.0, "fps": 10,
+ "seed": 91823, "zone": "main-front", "duration_s": 20.0, "fps": 10, "image_every": 5,
  "conditions": {"time_of_day": "night", "stage_lights": true, "lasers": true, "strobe": false,
                 "smoke": 0.4, "density_target": 5.5, "clothing_variant": "summer"},
  "cameras": [{"sensor_id": "c0", "kind": "drone", "modality": "rgb", "width": 1280, "height": 720,
@@ -599,6 +600,8 @@ Event types: `fallen_person`, `fight`, `moshpit_normal`, `moshpit_incident`, `in
 - People fully outside the image or with `visible_frac < 0.05` are left out.
 - Detection class mapping for YOLO: `posture == "down"` → `person_down`, else `person`.
 - Temporal models can train on `labels.jsonl` alone (ground positions, keypoints, activities over time), with noise added to imitate edge output; images are needed only for detectors and counters.
+- **Labels every frame, images every Nth frame** in clip episodes (`image_every` in `episode.json`, default 5; each `labels.jsonl` line has `"has_image": true|false`). Temporal models get 10 fps labels while the dataset stays several times smaller.
+- `posture` keeps `sitting` separate from `down` even though v1 maps it to `person` for YOLO: sitting people are the main confuser for a fallen person, and T may switch to a one-class detector plus a posture classifier without new exports.
 - **`bbox_source`:** v1 may ship `bounds` boxes while the instance-mask pass is built; T filters or corrects them. Visible-pixel boxes matter a lot in dense crowds; this is a known risk (section 17).
 - **Delivery:** zipped per dataset version, uploaded as a private Kaggle dataset (`fp-synth-v{N}`) so Colab and Kaggle notebooks pull it. Rough size: 20,000 frames ≈ 4 GB.
 - **`contracts/dataset-sample/`** holds one tiny episode (2 cameras, 20 frames) committed to the repo. A writes it by hand-made labels or from the first export; T writes loaders and converters against it before the simulator is ready.
@@ -740,6 +743,8 @@ metrics: {val_map50: 0.71, rule_twin: null}
 
 **Rules for implementations**
 - Pure and stateless between calls: all memory is in the window. Same input, same output. This makes tests, replay and failover trivial.
+- **Robust to the frame rate.** Windows arrive at 1–5 fps with dropped frames (the render budget gives non-priority cameras 1–2 fps until central raises them). Use `FrameObs.ts`, never frame counts; train and evaluate on tracks resampled to 5 fps with random drops, not only on 10 fps labels.
+- Keypoints are usable only from close cameras; from drones they are noise. Temporal models must still work when `keypoints` is `None`.
 - No I/O except loading weights in the constructor. CPU by default; a GPU is optional and declared in the card.
 - Under 50 ms per call on the laptop CPU for one window.
 - Every model has a **rule twin** with the same Protocol (`ml/festpulse_ml/rules/`), e.g. `asym-motion@1` for fight, `lying-persistence@1` for fallen person, `density-threshold@1`, `audio-energy-onsets@1`. Selection is configuration.
@@ -764,7 +769,8 @@ Weights are git-ignored; `ml/models/<name>/<version>/` holds the card, and a scr
 **T delivers**
 | What | Format | Needed by A for |
 |---|---|---|
-| Rule twins for density, fight, intrusion (agreed candidates, DD §1) | `SensorAnalyzer` / `ZoneAnalyzer` in `ml/festpulse_ml/rules/` | central end-to-end before any model |
+| Rule twins of his own models: fallen person (`lying-persistence`), fight (`asym-motion`). The baseline belongs to whoever owns the model, so "the model beats the rule" is a fair test. | `SensorAnalyzer` in `ml/festpulse_ml/rules/` | central end-to-end before any model |
+| Crowd counter (required for drones and dense zones) | `CrowdCounter` + card | critical density |
 | Audio cue rule | `CueDetector` + `config/cues/<track>.rule.json` | stage context |
 | Detector weights + card | section 12 | inference service (until then: pretrained `yolo11n`, `person` only) |
 | Temporal models | `SensorAnalyzer` + card | swap in by config |
@@ -777,6 +783,8 @@ Weights are git-ignored; `ml/models/<name>/<version>/` holds the card, and a scr
 | `contracts/dataset-sample/` | section 11 | loaders and converters on day one |
 | First real export `fp-synth-v1` (a few hundred people, day, 2–3 zones) | section 11 | detector fine-tuning |
 | Recordings of edge output | record tool JSONL | analyzer tests on real tracks |
+| Intrusion rule (`intrusion-polygon`) and density thresholds (`density-threshold`) | in `ml/festpulse_ml/rules/`, same Protocols | — (pure geometry and thresholds on A's ground map) |
+| Realism test renders: one frame per drone height (50, 70, 120 m) and field of view | JPEG + labels | the small-person decision (section 19, point 7) |
 
 **Stubs, so nobody waits:** A runs central against fake publishers and stub analyzers that return fixed candidates; T runs analyzers against the dataset sample and recordings. **Plan suggestion:** in Phase 4A, move a minimal data-mode export to right after "a small crowd" and "cameras" (steps 2–3) instead of last, because T's detector training waits on it.
 
@@ -812,6 +820,7 @@ ports to Windows: 1883 (MQTT), 8080 (central HTTP: evidence, audit)
 | `FP_SENSOR_ID` | edge | `cam-foh-1` |
 | `FP_INFERENCE_URL` | edge | `http://inference:8000` (empty → `LocalDetector`) |
 | `FP_DETECTOR_MODEL`, `FP_POSE_MODEL`, `FP_COUNTER_MODEL` | edge | `fp-person-det@1.0.0` |
+| `FP_DETECTOR_IMGSZ`, `FP_DETECTOR_TILES` | edge | `640`, `1` (drone sensors may use `1280` or `2x2`) |
 | `FP_EDGE_ANALYZERS`, `FP_CENTRAL_ANALYZERS` | edge, central | section 12 |
 | `FP_EVIDENCE_URL` | edge | `http://central:8080/evidence` |
 | `FP_LOG_LEVEL` | all | `info` |
@@ -876,6 +885,8 @@ Windows side: simulator, Control and Field run natively and connect to `localhos
 - Visible-pixel boxes need an instance-mask pass in HDRP with VAT instancing; until then `bbox_source: bounds` is noisy in dense crowds.
 - MQTT with ~4.5 MB/s of frames on Docker Desktop's WSL2 networking is untested; if it is slow, the broker port mapping or a second broker for `dev/` is the fix (Phase 7).
 - One JSON tracks message per frame per zone may be large for the densest camera; we can drop `kp` or raise compression later.
+- **Small people from drones.** Back-of-envelope: at 60 m with an 80° field of view and a 1280 px frame, a person is ~6–8 px wide, ~3–4 px after resizing to the 640 edge input; with 45° it is ~6 px at 640. Detection fails at that size. This hits critical density (where counting by detection already undercounts) and the demo's second source for the fallen person (the tethered drone). Options: a narrower drone field of view, 1280 input or 2×2 tiling for drone sensors only (which would amend DD §10.4: 640 input, no heavy tiling at the edge), and the crowd counter. Measured in the first realism test, not assumed.
+- **Sim-to-real.** In the demo the models see simulator frames, the same domain they were trained on, so demo quality is mostly a question of data volume and variety. Transfer to real images is measured on VisDrone and DroneCrowd and reported as it is.
 
 ---
 
@@ -898,9 +909,10 @@ Each point has a proposed default. **If the teammate does not object, the defaul
 
 | # | Question | Proposed default |
 |---|---|---|
-| 1 | Detector classes | Two classes, `person` and `person_down` (posture `down` → `person_down`). Pose is optional and not needed to detect a fallen person. |
-| 2 | Keypoints | COCO-17, mapped from the avatar skeleton, with COCO visibility flags (0/1/2). |
-| 3 | Analyzer windows and rate | Every `SensorAnalyzer` is called at 2 Hz. Windows: fallen person 10 s, fight 4 s, moshpit 6 s. |
-| 4 | Clip episodes | 10–30 s at 10 fps; still episodes for detector data (1 frame per camera, many cameras). |
-| 5 | Rule twins the teammate takes | All the DD §1 candidates: the audio cue rule, plus the density, fight and intrusion rules. Andrei takes lying persistence. |
-| 6 | Extra labels for counting models | None beyond `head` points; instance masks stay optional, on only when the mask pass works (they also give `bbox_source: mask`). |
+| 1 | Detector classes | v1: two classes, `person` and `person_down`: one model, the fastest path. Known risks: sitting people look like fallen ones, real sets (VisDrone) have no `person_down`, and the class is rare. Labels keep `sitting` separate, so T can switch to one class plus a posture classifier on crops without new exports. |
+| 2 | Keypoints | COCO-17, mapped from the avatar skeleton, with COCO visibility flags (0/1/2). Useful only from close cameras; models must work without them. |
+| 3 | Analyzer windows and rate | Called at 2 Hz. Windows: fallen person 10 s, fight 4 s, moshpit 10 s (enough cycles to see circular motion). Trained and evaluated on 5 fps tracks with dropped frames. Central persistence for these is 1 s (section 6.4). |
+| 4 | Clip episodes | 10–30 s at 10 fps, labels every frame, images every 5th frame; still episodes for detector data (1 frame per camera, many cameras). |
+| 5 | Rule twins | T takes the baselines of his own models (fallen person, fight) and the audio cue rule. Andrei takes the intrusion polygon and the density thresholds (geometry on his ground map). The crowd counter is T's and required. |
+| 6 | Extra labels for counting models | None beyond `head` points; instance masks stay optional, on only when the mask pass works. Real data to mix in for counting: DroneCrowd. |
+| 7 | Small people from drones (section 17) | Decide after the first realism test: render drone frames at 50, 70 and 120 m with two fields of view, run pretrained `yolo11n` at 640 and 1280 with and without 2×2 tiling, and pick the cheapest setup with acceptable recall. If it is 1280 or tiling, DD §10.4 is amended for drone sensors. |

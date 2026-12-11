@@ -57,7 +57,7 @@ Abbreviations:
   - `CLAUDE.md`, written with **mattpocock-skills:writing-for-agents** (at most 20 lines, pointing to `docs/`, and including the language and ownership rules above);
   - Unity 6 LTS;
   - **MCP for Unity** (open-source, CoplayDev), connected to Claude Code.
-- **T:** Claude Code on his laptop; Colab or Kaggle connected to the repo; Ultralytics; an evaluation notebook.
+- **T:** Claude Code on his laptop; Colab or Kaggle connected to the repo; Ultralytics; an evaluation notebook; ML gate G0 (below).
  
 ## Phase 3 – Tickets · A + T · ~45 min · CC
 - **Skill:** **mattpocock-skills:to-tickets**
@@ -91,6 +91,17 @@ Abbreviations:
 - **Skills:**
   - **mattpocock-skills:implement;**
   - **mattpocock-skills:tdd** for evaluation and metrics code.
+ 
+## ML quality gates · T (A renders for G1) · CC
+Each gate has a check and a fallback, so the demo never depends on a model turning out well. Results go to `docs/results.md`.
+
+| Gate | When | Check | If it fails |
+|---|---|---|---|
+| G0 Baseline | Phase 2, no simulator needed | pretrained `yolo11n` on VisDrone (day and night) and DroneCrowd: recall, mAP50, counting error | nothing: it is the number to beat |
+| G1 Realism | as soon as the simulator renders people | recall of pretrained `yolo11n` on simulator frames; drone frames at 50, 70 and 120 m at 640, 1280 and 2×2 tiling (`docs/architecture.md` section 19, point 7) | change characters and randomization (decisions section 4); choose the drone input size or tiling |
+| G2 Detector | Sat 12 Dec, 12:00 (proposed) | the fine-tuned detector beats pretrained `yolo11n` on held-out simulator episodes and is no worse on VisDrone | the demo uses pretrained `yolo11n` (person only); fallen person uses its rule |
+| G3 Temporal models | Sat 12 Dec, 18:00 (fight: decided, decisions section 8; fallen person and moshpit: proposed) | each model beats its rule twin on unseen scenarios; main metric: false alarms per hour on normal moshpits | the demo uses the rule and says so |
+| G4 Real chain | Phase 7 | models on recorded edge tracks, not ground-truth labels: false alarms per hour, time to detect | tune thresholds, or fall back to the rule |
  
 ## Phase 5 – Services · A · Saturday · CC
 - **Scope:**

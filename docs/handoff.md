@@ -20,6 +20,7 @@ Written 11 Dec 2026, at the end of the Phase 1 session. The next session runs Ph
 - **Two Unity projects** (ADR-0003): HDRP in `sim/`, URP in `apps/`. Add a Unity `.gitignore` (Library/, Temp/, Logs/, UserSettings/, builds) before the first Unity commit.
 - **Unity version:** Unity 6 LTS. `docs/design-decisions.md` section 11 notes that Unity 6.5 drops the x86_64 Android target; check which LTS release to install before installing.
 - **Unity MQTT client:** the architecture assumes MQTTnet in Unity; this was not verified. Check it works in Unity 6 during setup, since sim, Control and Field all depend on it.
+- **The realism test grew** (`docs/architecture.md` section 19, point 7): besides the first frame through `yolo11n`, render drone frames at 50, 70 and 120 m with two fields of view and compare 640, 1280 and 2×2 tiling. People may be only a few pixels tall from drones.
 - **Plan suggestion still pending:** `docs/architecture.md` section 13 suggests moving a minimal data-mode export in Phase 4A to right after "a small crowd" and "cameras". `docs/plan.md` was not changed; decide it in Phase 3.
 
 ## Carried over from the Phase 0 handoff
