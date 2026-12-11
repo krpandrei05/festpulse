@@ -1,47 +1,40 @@
-# Handoff: Phase 0 done → Phase 1 (Architecture and contracts)
+# Handoff: Phase 1 done → Phase 2 (Setup)
 
-Written 11 Dec 2026, at the end of the Phase 0 session. The next session runs Phase 1 as described in `docs/plan.md`.
+Written 11 Dec 2026, at the end of the Phase 1 session. The next session runs Phase 2 for Andrei (A), as described in `docs/plan.md`.
 
 ## State
 
-- Phase 0 is closed and agreed by both of us. Commits `1930f76` (decisions, glossary, ADRs) and this handoff are on `main` at https://github.com/krpandrei05/festpulse.
-- No code exists yet. `sim/`, `apps/`, `services/` and `ml/` are not created.
+- Phase 1 is done: `docs/architecture.md` is written. The same commit updates `CONTEXT.md` (new terms: Track, Sensor, Analyzer, Mission; Candidate and Incident reworded) and section 12 of `docs/design-decisions.md`.
+- **The v1 contract is provisional.** The teammate (T) was sent the open points in `docs/architecture.md` section 19, each with a proposed default. If he does not object, the defaults stand; they are closed at the latest in Phase 3 (tickets). Only point 5 (which rule twins T takes) affects the work split.
+- No code exists yet. `sim/`, `apps/`, `services/`, `ml/`, `contracts/`, `config/`, `deploy/` are not created; their planned layout is in `docs/architecture.md` section 3.
 
 ## Read first
 
-1. `docs/plan.md`: Phase 1 scope and the working rules.
-2. `docs/design-decisions.md`: all product decisions. Section 12 lists what is deferred, three items of which belong to Phase 1.
-3. `CONTEXT.md`: the glossary. Use its terms in `docs/architecture.md` and in topic and schema names.
-4. `docs/adr/0001` to `0004`.
+1. `docs/plan.md`: Phase 2 scope and the working rules.
+2. `docs/architecture.md`: sections 2–3 (components, repo layout), 4 (conventions), 14 (deployment, env vars).
+3. `docs/design-decisions.md` and `CONTEXT.md` as background; `docs/adr/0001`–`0004`.
 
-## What Phase 1 must respect (pointers, not repeats)
+## Phase 2 notes not written elsewhere
 
-- MQTT topics and central state partitioned by zone: design-decisions section 7, "Central nodes".
-- Edge code reaches inference through an interface, never a local GPU: ADR-0004.
-- The same container images must run under Compose and k3d, with configuration from environment variables: design-decisions section 7, "Deployment and containers".
-- The apps never read the simulator, only MQTT: design-decisions section 7.
-- Edge sends data, not video; video only on request: design-decisions section 3, principle 4.
-- The training-data format is decided together with the teammate, who owns `ml/`.
+- **`CLAUDE.md` already exists** with an "Agent skills" section from Phase −1 (issue tracker, triage labels, domain docs). Phase 2 extends it instead of replacing it; the plan's limit is about 20 lines, pointing to `docs/`, with the language and ownership rules.
+- **Two Unity projects** (ADR-0003): HDRP in `sim/`, URP in `apps/`. Add a Unity `.gitignore` (Library/, Temp/, Logs/, UserSettings/, builds) before the first Unity commit.
+- **Unity version:** Unity 6 LTS. `docs/design-decisions.md` section 11 notes that Unity 6.5 drops the x86_64 Android target; check which LTS release to install before installing.
+- **Unity MQTT client:** the architecture assumes MQTTnet in Unity; this was not verified. Check it works in Unity 6 during setup, since sim, Control and Field all depend on it.
+- **Plan suggestion still pending:** `docs/architecture.md` section 13 suggests moving a minimal data-mode export in Phase 4A to right after "a small crowd" and "cameras". `docs/plan.md` was not changed; decide it in Phase 3.
 
-## Deferred items to settle or carry forward
-
-All are in design-decisions section 12: the MQTT topics and schemas plus the training-data format (Phase 1), drones going to charge (Phase 1 and Phase 5), and zone escalation (apps).
-
-## Not recorded elsewhere
+## Carried over from the Phase 0 handoff
 
 - **Laptop (Andrei):** 32 GB RAM, RTX 4070 Laptop (8 GB). Docker Desktop is installed with the WSL2 backend but was not running when checked; GPU access from a container is still unchecked (Phase 7). An Ubuntu WSL2 distribution also exists.
-- **`gh` is not installed** (`winget install --id GitHub.cli`, then `gh auth login`). The issue tracker needs it from Phase 3.
+- **`gh` is not installed** (`winget install --id GitHub.cli`, then `gh auth login`). The issue tracker needs it from Phase 3, so installing it in Phase 2 is sensible.
 - **Site sources for building the world (Phase 4):**
   - official 2026 festival map image: https://beachpleaseapp.b-cdn.net/site/camping/festival-map-2026.webp
   - NIBIRU interactive map: https://nibiru.net/en/map. Its entities API returns 401 when called directly; the point coordinates were read from the page's own network responses in a browser.
   - OpenStreetMap venue outline: way 1366545872 (Overpass API).
-- **How the user likes to work:** questions in numbered rounds with a recommendation after each (➡️); the user often asks clarifying questions before deciding, so explain terms (e.g. HDRP, WSL) plainly. Verify facts on the web rather than asking the user. Talk in Romanian; write every file and commit in English.
-- **Repo rules in practice:** changes to `docs/` are announced to the teammate before committing; commit and push only when the user asks.
+- **How the user likes to work:** questions in numbered rounds with a recommendation after each; the user often asks clarifying questions before deciding, so explain terms plainly. State proposed defaults explicitly when asking anyone to confirm something (the user caught a message that asked for agreement without saying what was proposed). Verify facts on the web rather than asking the user. Talk in Romanian; write every file and commit in English.
+- **Repo rules in practice:** changes to `docs/` are announced to the teammate before committing (announcing, not waiting for approval); commit and push only when the user asks.
 
 ## Suggested skills
 
-- `engineering:system-design`: the Phase 1 skill named in `docs/plan.md`, for `docs/architecture.md`, components and MQTT contracts.
-- `mattpocock-skills:domain-modeling`: keep `CONTEXT.md` current as Phase 1 names topics, messages and components; write an ADR only for hard-to-reverse, surprising trade-offs.
-- `mattpocock-skills:grilling`: if Phase 1 opens decisions that need the user and the teammate to choose.
-- `mattpocock-skills:codebase-design`: for the module boundaries between the teammate's Python modules and Andrei's edge and central services.
-- `mattpocock-skills:handoff`: at the end of Phase 1, saved to `docs/handoff.md`.
+- `mattpocock-skills:writing-for-agents`: for extending `CLAUDE.md` (named in `docs/plan.md` Phase 2).
+- `mattpocock-skills:domain-modeling`: if setup work names new concepts that belong in `CONTEXT.md`.
+- `mattpocock-skills:handoff`: at the end of Phase 2, saved to `docs/handoff.md`.

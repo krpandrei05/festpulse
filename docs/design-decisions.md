@@ -267,6 +267,6 @@ The framing is **"nobody had a shared, real-time picture of the crowd"**: the si
  
 ## 12. Still open
 **Consciously deferred**
-- **To Phase 1 (`docs/architecture.md`):** the training-data format and the MQTT messages (topics and schemas). Topics and central state are partitioned by zone (section 7, central nodes).
-- **To the apps (Phase 1 or later): zone escalation.** When and how a zone's team asks for reinforcements, who receives the request, and what the neighbouring teams see.
-- **To Phase 1 and the orchestrator (Phase 5): drones going to charge.** While a drone flies to its base and recharges, its patrol zone has a coverage gap, and a drone on an incident (e.g. the beacon above a patient) may have to leave. Decide how zones are redistributed, when a replacement launches, and how a beacon or incident drone hands over before leaving.
+- **Settled in Phase 1 (`docs/architecture.md`):** the MQTT topics and schemas (section 7), the training-data format (section 11, pending the teammate's confirmation of section 19), drones going to charge (section 9), and the shape of zone escalation (section 10).
+- **To the apps (Phase 5.5–6): zone escalation details.** Auto-escalation on timers and how many neighbouring zones are asked.
+- **To the orchestrator (Phase 5): charging parameters.** Reserve percentages, launch lead time and handover distance are parameters tuned in Phase 5.

@@ -10,12 +10,16 @@ FestPulse orchestrates fixed cameras and drones for festival crowd safety. It de
 One person or object found in one frame by one sensor.
 _Avoid_: Hit, observation
 
+**Track**:
+One person followed over time by one sensor, with an ID local to that sensor. Tracks are never linked across sensors.
+_Avoid_: Identity, person ID
+
 **Candidate**:
-An edge sensor's suspicion that an incident of a given type is happening, with a confidence. Never shown to any role.
+One sensor's suspicion that an incident of a given type is happening, with a confidence. It is computed by an analyzer at the sensor's edge node or, for temporal models, at the central node from that sensor's tracks. Never shown to any role.
 _Avoid_: Candidate event, event, suspicion
 
 **Incident**:
-A safety situation the central system has confirmed, from two sources or from persistence over time. It moves through the incident flow until it is resolved or handed over.
+A safety situation the central system has raised, from two sources or from persistence over time. It starts in the `detected` state; the operator then confirms or dismisses it. It moves through the incident flow until it is resolved or handed over.
 _Avoid_: Event, case
 
 **Incident type**:
@@ -36,9 +40,21 @@ _Avoid_: Area, sector, region
 The compute next to one sensor (a fixed camera, or a drone's ground station) that turns its video into detections and candidates.
 _Avoid_: Edge device, box
 
+**Sensor**:
+One camera: fixed, on a tethered drone, or on a free-flying drone. A drone with an RGB and a thermal camera carries two sensors.
+_Avoid_: Device, feed
+
+**Analyzer**:
+A swappable module that turns tracks (one sensor's) or the ground map (one zone's) into candidates. Every model analyzer has a rule twin with the same interface.
+_Avoid_: Detector (a detector works on single frames)
+
 **Central node**:
-The compute that fuses edge nodes' data for its zones, confirms incidents and proposes drone missions. The product may have several, one per group of zones.
+The compute that fuses edge nodes' data for its zones, raises incidents and proposes drone missions. The product may have several, one per group of zones.
 _Avoid_: Server, backend, hub
+
+**Mission**:
+A task the orchestrator gives one drone: patrol, standby, verify, beacon or replace. Verify and beacon missions leave the approved route and need the pilot's approval.
+_Avoid_: Task, job
 
 ### Simulator
 
