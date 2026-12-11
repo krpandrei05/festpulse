@@ -72,6 +72,8 @@ Every arrow is an MQTT topic on one broker, except edge → inference (HTTP, lap
 | Truth compare | A | Python | container, `demo` profile | 1 |
 | ML modules | T | Python package `festpulse_ml` | inside edge, central, eval notebooks | — |
 
+**Unity MQTT client: MQTTnet 4.3.7** (netstandard2.1), vendored as a DLL in `sim/Assets/Plugins/MQTTnet/` and copied into `apps/`. MQTTnet 5.x targets only net8.0/net10.0 and does not load on Unity 6.3's Mono runtime. Verified in Phase 2 by an edit-mode round-trip test (`sim/Assets/Tests/EditMode/MqttSmokeTests.cs`); still unchecked: against Mosquitto, and in an IL2CPP Android build (may need a `link.xml`).
+
 ---
 
 ## 3. Repository layout and ownership
