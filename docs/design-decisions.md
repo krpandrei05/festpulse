@@ -42,6 +42,7 @@ An **orchestrator of drones and cameras** (fixed cameras, tethered drones, free-
  
 ## 4. The simulator (Unity) = "reality"
 - **Engine (decided 11 Dec): Unity 6 LTS.** See `docs/adr/0001-unity-over-unreal.md`. Realism for the ML comes from the training recipe (synthetic frames mixed with real data, domain randomization, realistic people models), not from the engine.
+- **Unity version (decided 11 Dec, Phase 2): Unity 6.3 LTS (6000.3.30f1)** for the simulator and the apps, chosen over the newer 6.7 LTS for package stability (MCP for Unity, the VAT baking tool, MQTTnet). Both people use the same version.
 - **Realism check (Fri 11 Dec, evening):** the first frame rendered by the simulator goes through a pretrained `yolo11n`. If recall is poor, we change the characters and the randomization, not the engine.
 - **Assets and packages are free (decided 11 Dec).** We pay only if no free solution exists.
 - **Render pipeline (decided 11 Dec): HDRP for the simulator** (physical lights, volumetric fog for stage smoke and light beams at night). HDRP does not build for Android, so the apps live in a separate URP project. See `docs/adr/0003-hdrp-simulator-urp-apps.md`.
