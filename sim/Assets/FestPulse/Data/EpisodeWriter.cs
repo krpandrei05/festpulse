@@ -97,6 +97,10 @@ namespace FestPulse.Sim.Data
         public void UpdateEpisode(EpisodeInfo episode) =>
             File.WriteAllText(Path.Combine(_episodeDir, "episode.json"), JsonConvert.SerializeObject(episode, Settings));
 
+        /// <summary>Rewrites manifest.json, for a dataset whose splits are known only after its last episode.</summary>
+        public static void WriteManifest(string datasetRoot, ManifestInfo manifest) =>
+            File.WriteAllText(Path.Combine(datasetRoot, "manifest.json"), JsonConvert.SerializeObject(manifest, Settings));
+
         public EpisodeWriter(string datasetRoot, ManifestInfo manifest, EpisodeInfo episode)
         {
             _episodeDir = Path.Combine(datasetRoot, "episodes", episode.EpisodeId);
