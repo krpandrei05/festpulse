@@ -1,66 +1,99 @@
-# Handoff (A): Phase 4, #3 [A3] done; live demo work running (#8, then #17)
+# Handoff (A): after the 20:00 pre-judging — re-plan, then make the crowd, the scenarios and the drones real
 
 A's handoff file. S keeps his own in `docs/handoff-s.md`. Never write S's file.
 
-Written Saturday 12 Dec 2026, about 17:20, by the session that did #3 [A3] (Andrei, A, at the keyboard). Demo at 20:00.
+Written Saturday 12 Dec 2026, about 21:50, by the session that built the demo world (Andrei, A, at the keyboard). This change is **not committed**: tell S first.
 
 ## State
 
-- **#3 [A3] is closed, `main` is at `4eb200d`.** What was delivered and its limits: the closing comment on https://github.com/krpandrei05/festpulse/issues/3 and commits `a2d561b`, `c091448`, `7e46324`, `4eb200d`. That comment describes `fences` as first written; `4eb200d` changed them (see `docs/architecture.md` §5).
-- **Another session is working in this folder** on branch `sim/a5-live-fall` (live episode writing, then the fall of #8 [A5]), with uncommitted changes. Do not switch branches or edit its files.
-- **Not verified in Unity when this was written:** the `fences` changes in `SiteConfig.cs` and `BuildSite.cs` (`7e46324`, `4eb200d`) came after the last EditMode run (37 passing) and the last Build Site.
-- **Tests on `main`:** `contracts/` 94, `services/central` 99 (not installed in `.venv`: run with `PYTHONPATH=services/central`). In `ml/`, the tests that need `ultralytics` or `websockets` fail here only because the root `.venv` lacks them.
+- `main` = `sim/a12-demo-world` = `2c97fbd`, pushed. Delivery and limits: comments on #8 and #17 (both open).
+- Untracked in the repo root: `FestPulse-prejurizare.pptx` (not from this session; do not commit without asking).
+- Run order and keys: `docs/demo-runbook.md`. Server: `ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --site sim/demo/site_festival.yaml`.
 
-## Tonight
+## What works and what does not (seen live on the control screen)
 
-S's plan and decisions: `docs/handoff-s.md`, "Decisions for the 12 Dec evening demo", and `ml/demo/README.md`. Targets: live writing, fall by 18:15, moshpit and fight by 19:15, rehearsal 19:15–19:40, freeze 19:45. What is not stable at 19:15 leaves the demo; priority fall, large world, moshpit, fight.
+| Item | State |
+|---|---|
+| Fall (F) + scripted ambulance | works; the ambulance leaves by itself 6 s after the fall, not on Confirm |
+| Normal moshpit (M) | detected, intermittently; 12 runners in a neat ring, which looks like a round dance |
+| Fight (B) | **not detected**: the tracks of three lunging people break; with `--source labels` also no incident |
+| Fall inside the pit | **not detected**: lying diagonally it is boxed as upright or weakly, turned across the image not at all |
+| Presenter camera (keys 1–8, WASD) | works |
 
-Andrei splits the work over several chats and does not want one chat to take everything:
+- A moving drone camera raised 4 false fights in 108 s; `drone-t2` images are recorded only while it hovers.
+- About 600 people inside a drone view broke the pit detection.
+- `cam-foh-1` raised false pits (65 of 71 ticks) and is out of the live recording.
+- The unfinished pit-fall code is in the session's notes folder as `pit-fall-wip.patch` (not in git).
 
-1. Unity: live writing, then the #8 scenario (started).
-2. Demo screen setup on A's laptop (`ml/.venv`, CUDA torch; ask before downloading). Not known whether started.
-3. #17 [A12] scenarios, only after chat 1 has committed: one Unity editor, so Unity chats cannot run at the same time.
+## What Andrei asked for next (new requirements)
 
-#8 and #17 **stay open** after tonight (their Kaggle exports are not part of the demo). #7 [A4] is skipped on purpose although it blocks #8. After 20:00: #7 (S waits for it for G2), then the rest of #8 and #17.
+1. **A dense crowd that reads as a festival**, with a target density.
+2. **A real moshpit** (chaotic motion, collisions), not a ring.
+3. **A real fight**, not a dance of punches.
+4. **Three patrol drones by zone**, plus fixed cameras/tethered drones sized to the crowd, with event validation between sources.
+5. Work in planned phases, ticket by ticket, deciding before coding.
 
-**Mixamo clips** are in `sim/Assets/ThirdParty/Mixamo/` (`X Bot@Falling Back Death.fbx`, `X Bot@Punching.fbx`; FBX for Unity, without skin). No separate lying clip: hold the last frame of the fall. The `.fbx` files must stay out of git. To get more: the in-app browser is signed in to mixamo.com; each download opens a save dialog that only Andrei can confirm.
+The Unity data is what S trains on: variety and believable motion matter most.
 
-## Notes on the site not written elsewhere
+## Proposed sizing (estimates from geometry, not measured: verify before building)
 
-- The scene is output of **FestPulse > Build Site**: change `config/`, `sim/Assets/FestPulse/Scenery/` or `Editor/Site/`, then build again. It is about 33 MB and ignored by git (`sim/.gitignore`).
-- Positions were georeferenced from the official 2026 map (about 10 m); stage heights are estimates; the position of The Essence is assumed. The main stage shape follows a photo Andrei supplied.
-- The main stage front barrier exists twice: in stage coordinates in `BuildSite.cs` and as `front-barrier-main` in `config/site.yaml`. The other two barriers are built from `site.yaml`. The scene's perimeter fence has gaps at the gates; the `perimeter` line in `site.yaml` is closed, as S asked.
-- `sim/Assets/Tests/EditMode/FrameLabelerTests (1).cs~` is an old duplicate test file that was renamed so Unity ignores it. Untracked; delete only if Andrei says so.
-- S was to be told about the `docs/design-decisions.md` §4 correction (NIBIRU Arena is the south-centre stage) and the new `fences` line in architecture §5. Messages were drafted for Andrei to send; confirm they were.
+Areas from `config/site.yaml`: `main-golden` 4,135 m² (about 3,700 usable), `main-front` 15,500 m².
+
+**Crowd:** about 4,000 animated people in the Golden Circle (about 2.5/m² on the front 1,200 m², 0.4/m² behind), optionally about 2,000 cheap static ones in `main-front`. Fallback if the laptop cannot: about 1,500. Needs GPU animation (#19); 666 is what runs today. A critical-density moment needs a patch of about 200 m² at 4.5/m².
+
+**Cameras:** 50 m altitude with a narrow lens (vertical field of view 25°, pitch -65°) covers about 43 × 27 m (1,150 m²) with a standing person about 35 px tall at 1280 × 720. This keeps the 50–70 m of DD §5 (25 m with 50° gives the same picture).
+
+| Cameras | Count | Covers | fps |
+|---|---|---|---|
+| Patrol drones (stop and look at waypoints, never analyse while moving) | 3 | P1 Golden Circle west, P2 Golden Circle east, P3 front strip of `main-front` | 5 |
+| Tethered drones / fixed, always watching | 4 | the Golden Circle, continuously | 2, 5 near an incident |
+| High overview (density only) | 1 | `main-front` | 1 |
+
+About 24 frames/s in all, inside the 30 of DD §4. The patrol drone is the second source for two-source confirmation (#14).
+
+## Tickets: extend the existing ones (drafts, not posted)
+
+- **#19** (throwaway prototype): answer with 4,000 and 1,500 people, fps with all cameras rendering, and detector recall on a dense frame.
+- **New ticket:** put the dense crowd into the real scene, after #19. Done when the chosen count runs at the chosen fps and the fall still raises one incident.
+- **#17:** define the moshpit (chaotic, collisions, people fall and get up) and the fight (contact, someone falls, bystanders back off) with S, because `cyclic-motion@1` expects circular or radial motion. Done when each is detected in at least 4 of 5 runs with no false alarm in 10 minutes of calm crowd (proposed figures).
+- **#18:** three patrol drones with the zones above, stop-and-look.
+- **#14 / #9:** already cover two-source confirmation, persistence and the audit log. Drones do not talk to each other in the design: they report to central. Direct drone-to-drone links would need an ADR.
+
+## Order
+
+1. A + S, 30–45 min: the pre-judging feedback, DD §11, every open ticket as must / if time / cut; set the G3 time.
+2. #19, then the dense crowd, then the camera layout (the export uses these poses).
+3. #17 realism and detection, with S. The wave 2 design (fight, chaotic and circle pits, incident pits; dataset only) is in `docs/wave2-fight-moshpit.md`: build it after wave 1's export ends. Put today's failures into the data: lying people in every orientation, among runners, dark clothes.
+4. Export: build the tool early (#7, #8), send S a small sample first, run at scale after 2 and 3. Keep some scenarios out of training.
+
+## Open questions for Andrei
+
+- When is the final submission, and what did the pre-jury say? It decides what gets cut.
+
+## To tell S
+
+`drone-t2-rgb` is new in `config/sensors.yaml` (the camera count in `contracts/` changed with it); the demo site file is `sim/demo/site_festival.yaml`; `docs/demo-runbook.md` changed; this handoff; `docs/wave2-fight-moshpit.md` (new) and its line in DD §8, with the new event fields to agree (`style`, `falls`, the normal → incident split).
 
 ## Pitfalls
 
-- **Never `git switch main` while Unity is open on `sim/`.** Integrate with `git merge origin/main` on the `sim/...` branch, then `git push origin sim/<branch>:main` and `git branch -f main origin/main`. S pushes to `main` often: fetch right before pushing.
-- **UnityMCP** (`http://127.0.0.1:8090/mcp`) drops when the editor restarts or its server stops; Andrei starts it from Window > MCP for Unity. Right after entering Play mode on `FestivalSite` the ping goes unanswered while the crowd spawns: retry.
-- `execute_code` compiles with CodeDom (C# 6) and blocks `AssetDatabase.DeleteAsset` (use `manage_asset` delete). To capture a disabled camera: set `targetTexture`, call `Render()` several times, `ReadPixels` into a PNG; `manage_camera` does not find `DontSave` objects.
-- Without the fill light, shadows in the HDRP scene go black (no baked bounce light).
-- `ml` test `test_under_50_ms_for_a_busy_window` can fail while Unity loads the machine.
-
-## Carried over (still true)
-
-- After a fresh clone, run `python sim/tools/fetch_rocketbox.py` before Unity opens a scene.
-- A stage crowd mostly dances in place (about 70% dancing, 20% standing, 10% walking at the back). The grounds are bare earth, not sand or beach.
-- `apps/` (URP) does not exist yet; MQTTnet against Mosquitto is unchecked (#9 [A6]).
-- Open: the G3 time and the drone input size (`docs/plan.md`, `docs/design-decisions.md` §10.4).
-- Laptop (A): 32 GB RAM, RTX 4070 Laptop (8 GB VRAM), Docker Desktop with WSL2. Root `.venv` has `fp-contracts[dev]` and `festpulse-ml` editable.
+- **Never `git switch main` while Unity is open on `sim/`.** `git merge origin/main` on the `sim/...` branch, then `git push origin sim/<branch>:main` and `git branch -f main origin/main`. S pushes to `main` often: fetch right before pushing.
+- **UnityMCP** (`http://127.0.0.1:8090/mcp`) drops when the editor restarts or closes; Andrei starts it from Window > MCP for Unity. It was disconnected at the end of the demo.
+- Unity now runs on the RTX 4070 (about 0.9x real time with 666 people). `ml\.venv` has CUDA torch and the detector picks the GPU; do not reinstall a CPU build over it.
+- After a change to the site builder run **FestPulse > Build Site** (the scene is git-ignored). Code changes during Play recompile and break the run: stop first.
+- `execute_code` compiles C# 6 and blocks `AssetDatabase.DeleteAsset`.
+- Mixamo `.fbx` files (`sim/Assets/ThirdParty/Mixamo/`) stay out of git; downloads need Andrei to confirm the save dialog. After a fresh clone run `python sim/tools/fetch_rocketbox.py` first.
+- No light casts shadows (long day shadows were detected as lying people). The night look: half dark, no big floodlights.
+- `sim/Assets/Tests/EditMode/FrameLabelerTests (1).cs~` is an old untracked duplicate; delete only if Andrei says so.
 
 ## How the user likes to work
 
 - Talk in Romanian; every file, comment and commit in English. The teammate is S (Solomon, also called Stefan).
-- Questions in numbered rounds with a recommendation each, terms explained plainly. Ticket references as "#n [Key]".
-- Verify facts on the web or with `unity_reflect`/`unity_docs`; read the Unity console after every script change.
+- A stage crowd mostly dances in place (about 70% dancing, 20% standing, 10% walking at the back); the ground is bare earth.
 - Commit and push only when asked. `docs/` changes are announced to S before committing.
-- When starting a ticket: `gh issue edit <n> --add-assignee @me`; when done: a comment with what was delivered, then close.
 
 ## Suggested skills
 
-- `mattpocock-skills:diagnosing-bugs`: when the live chain or a scenario misbehaves and the cause is not obvious.
-- `mattpocock-skills:tdd`: pure logic (episode writer order and flush, scenario timing, #14 [A9] incident logic).
-- `mattpocock-skills:codebase-design`: before laying out `services/` for #9 [A6].
-- `mattpocock-skills:domain-modeling`: if new terms belong in `CONTEXT.md`.
-- `mattpocock-skills:handoff`: at the end of a session, typed by the user; save only to `docs/handoff-a.md`.
+- `mattpocock-skills:grilling`: settle the sizing and what counts as a real moshpit and fight before coding.
+- `mattpocock-skills:prototype`: #19.
+- `mattpocock-skills:diagnosing-bugs`: the fight and pit-fall detection, on the recorded runs in `sim/Recordings/`.
+- `mattpocock-skills:tdd`: pure logic (#14, #18).

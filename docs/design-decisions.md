@@ -178,6 +178,7 @@ All roles may appear in the demo.
   - a ring of people waving for help.
 - **Data:** many normal moshpits as hard negatives, plus moshpits with incidents.
 - **Main metric:** false alarms on normal moshpits.
+- **Simulated fight and moshpit, wave 2 of training data (decided 12 Dec):** two-person fight with shoves, blows, hit reactions and a knock-down, bystanders backing off; normal pits of two kinds, chaotic and circle pit, with short falls; incident pits where the victim stays down. Neighbours become animated agents, falls use clips only (no ragdoll), dataset only (the live demo keeps keys B/M). Design: `docs/wave2-fight-moshpit.md`.
 - **Scientific basis to verify before the pitch:** Silverberg et al. (2013) on collective motion in mosh pits.
 
 **Density thresholds (decided 11 Dec)**
