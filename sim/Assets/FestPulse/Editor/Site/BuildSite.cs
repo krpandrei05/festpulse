@@ -670,6 +670,7 @@ namespace FestPulse.Sim.EditorTools
         // the body's centre, and the compass angle from their forward to feet-to-head.
         static readonly Vector3 FallenCentre = new Vector3(0.25f, 0f, -0.89f);
         const float FallenHeadingDeg = 161f;
+        static readonly Vector2 PitSpot = new Vector2(10f, 46f);  // main stage frame, 10 m from the fall
         static readonly Vector2 FallSpot = new Vector2(9f, 56f);  // main stage frame: in the crowd, 21 m from cam-foh-1
 
         /// <summary>
@@ -698,16 +699,25 @@ namespace FestPulse.Sim.EditorTools
             crowd.ClearCentre = new Vector2(centre.x, centre.z);
             crowd.ClearToViewer = new Vector2(viewer.x, viewer.z).normalized;
 
+            // The moshpit: in the view of drone-t1 and well clear of the fall spot, so a fallen
+            // person is never inside the pit.
+            var pit = crowd.transform.InverseTransformPoint(stage.TransformPoint(PitSpot.x, 0f, PitSpot.y));
+            crowd.MosherCount = 16;
+            crowd.PitCentre = new Vector2(pit.x, pit.z);
+
             var live = new GameObject("LiveDemo");
             live.AddComponent<FallScenario>().Crowd = crowd;
+            var moshpit = live.AddComponent<Moshpit>();
+            moshpit.Crowd = crowd;
             var recorder = live.AddComponent<EpisodeRecorder>();
+            recorder.Pit = moshpit;
             recorder.Live = true;
             recorder.TimeOfDay = "night";
             recorder.StageLights = true;
             recorder.Crowd = crowd;
             recorder.Zone = _site.ZoneAt(SiteFrame.ToSite(spot).x, SiteFrame.ToSite(spot).y);
             // The drone first: the control screen shows the first camera, and it is the one that sees the fall.
-            recorder.Cameras = new[] { "drone-t1-rgb", "cam-foh-1", "drone-t2-rgb" }.Select(id => new CaptureCamera
+            recorder.Cameras = new[] { "drone-t1-rgb", "drone-t2-rgb" }.Select(id => new CaptureCamera
             {
                 SensorId = id,
                 Kind = sensors.First(s => s.Id == id).Kind == "free" ? "drone" : sensors.First(s => s.Id == id).Kind,

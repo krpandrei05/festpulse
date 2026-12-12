@@ -41,6 +41,16 @@ namespace FestPulse.Sim.Runtime
         public Vector2 ClearToViewer;
         public float ClearHalfWidth = 2f, ClearBehind = 1.2f, ClearFront = 3.5f;
 
+        [Header("Scripted moshpit (Moshpit)")]
+        [Tooltip("How many people can start a pit; 0: none. They dance on a ring until then.")]
+        public int MosherCount;
+        [Tooltip("Centre of the pit, local x/z. Nobody else is spawned within PitRadius + 1.5 m.")]
+        public Vector2 PitCentre;
+        public float PitRadius = 3.8f;
+
+        public readonly List<PersonAgent> Moshers = new List<PersonAgent>();
+        public Vector3 PitCentreWorld => transform.TransformPoint(new Vector3(PitCentre.x, 0f, PitCentre.y));
+
         readonly List<PersonAgent> _people = new List<PersonAgent>();
         public IReadOnlyList<PersonAgent> People => _people;
         public PersonAgent Faller { get; private set; }
@@ -71,6 +81,13 @@ namespace FestPulse.Sim.Runtime
                                new Vector3(FallerStand.x, 0f, FallerStand.y), FallerYawDeg, Seed);
                 Faller.Precise = true;
             }
+            for (int i = 0; i < MosherCount; i++)
+            {
+                float angle = 2f * Mathf.PI * i / MosherCount;
+                var pos = new Vector3(PitCentre.x + PitRadius * Mathf.Cos(angle), 0f, PitCentre.y + PitRadius * Mathf.Sin(angle));
+                float yaw = Mathf.Atan2(PitCentre.x - pos.x, PitCentre.y - pos.z) * Mathf.Rad2Deg;
+                Moshers.Add(Spawn(Avatars[rng.Next(Avatars.Length)], _people.Count + 1, PersonActivity.Dancing, pos, yaw, rng.Next()));
+            }
         }
 
         PersonAgent Spawn(GameObject model, int pid, PersonActivity activity, Vector3 pos, float yaw, int seed)
@@ -93,6 +110,7 @@ namespace FestPulse.Sim.Runtime
 
         bool Cleared(Vector3 p)
         {
+            if (MosherCount > 0 && (new Vector2(p.x, p.z) - PitCentre).magnitude < PitRadius + 1.5f) return true;
             if (!HasFaller) return false;
             var d = new Vector2(p.x, p.z) - ClearCentre;
             float toViewer = Vector2.Dot(d, ClearToViewer);

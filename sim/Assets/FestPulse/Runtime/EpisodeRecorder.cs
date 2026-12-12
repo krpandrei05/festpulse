@@ -28,6 +28,7 @@ namespace FestPulse.Sim.Runtime
     public class EpisodeRecorder : MonoBehaviour
     {
         public CrowdSpawner Crowd;
+        public Moshpit Pit;  // optional
         public List<CaptureCamera> Cameras = new List<CaptureCamera>();
         public int Width = 1280, Height = 720;
         public float Fps = 10f;
@@ -133,7 +134,7 @@ namespace FestPulse.Sim.Runtime
                     }
                     _writer.WriteFrame(c.SensorId, frame, frame / Fps, label, jpeg);  // JPEG first, then its line
                 }
-                if (Live) NoteFalls(people, frame);
+                if (Live) { NoteFalls(people, frame); NotePit(frame); }
                 _written++;
                 for (int s = 0; s < steps; s++) yield return null;  // advance exactly 1 / Fps
             }
@@ -163,6 +164,30 @@ namespace FestPulse.Sim.Runtime
                 });
                 _writer.UpdateEpisode(_episode);
             }
+        }
+
+        Dictionary<string, object> _pitEvent;  // the running pit's event
+
+        /// <summary>Adds a moshpit_normal event when the scripted pit starts and ends it when it stops.</summary>
+        void NotePit(int frame)
+        {
+            bool running = Pit != null && Pit.Running;
+            if (running == (_pitEvent != null)) return;
+            var t = Math.Round(frame / (double)Fps, 1);
+            if (running)
+            {
+                _pitEvent = new Dictionary<string, object>
+                {
+                    ["type"] = "moshpit_normal",
+                    ["t_start"] = t,
+                    ["center"] = SiteFrame.Ground(Crowd.PitCentreWorld),
+                    ["radius_m"] = Math.Round((double)Crowd.PitRadius, 1),
+                    ["person_ids"] = Crowd.Moshers.Select(p => p.Pid).ToArray(),
+                };
+                _episode.Events.Add(_pitEvent);
+            }
+            else { _pitEvent["t_end"] = t; _pitEvent = null; }
+            _writer.UpdateEpisode(_episode);
         }
 
         /// <summary>Ends the recording; a live one now knows its duration and events.</summary>
