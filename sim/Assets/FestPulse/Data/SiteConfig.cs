@@ -98,9 +98,17 @@ namespace FestPulse.Sim.Data
         public List<PatrolStop> Stops { get; set; }
     }
 
+    public sealed class TetherPoint
+    {
+        public string Drone { get; set; }
+        public string Zone { get; set; }
+        public double[] Position { get; set; }
+    }
+
     /// <summary>The part of `flight` the simulator flies; the services also read the rest.</summary>
     public sealed class Flight
     {
+        public List<TetherPoint> TetherPoints { get; set; } = new List<TetherPoint>();
         public List<PatrolRoute> PatrolRoutes { get; set; } = new List<PatrolRoute>();
     }
 

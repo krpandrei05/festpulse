@@ -13,7 +13,10 @@ namespace FestPulse.Sim.Runtime
     /// main stage crowd, for S's training. Each episode places the baked crowd again (seed and
     /// density vary), poses cameras around a random spot and records either a still (one frame,
     /// many cameras, some people already lying) or a clip (labels at Fps, an image every
-    /// ImageEvery frames, sometimes one person falls). Started by FestPulse > Generate Dataset.
+    /// ImageEvery frames, sometimes one person falls). With Views set, clips are filmed from the
+    /// final drone positions instead: the counting drone above the episode's spot and a patrol drone
+    /// at a stop that sees it, each at its own resolution and image rate.
+    /// Started by FestPulse > Generate Dataset.
     /// </summary>
     public class DatasetGenerator : MonoBehaviour
     {
@@ -24,6 +27,11 @@ namespace FestPulse.Sim.Runtime
         public Camera DroneTemplate;
         [Tooltip("The fixed cameras of the main stage, used where they are mounted.")]
         public Camera[] FixedCameras;
+        [Tooltip("Final drone positions (DroneViews); empty: random drones and the fixed cameras.")]
+        public List<DroneView> Views = new List<DroneView>();
+        [Tooltip("Images per second of a patrol drone in the dataset; 0: the sensor's own. At 80 m a frame "
+               + "holds thousands of labelled people, so the sensor's 5 fps made clips of 0.5 GB.")]
+        public float PatrolImageFps = 1f;
         public string OutDir;
         public string Dataset = "fp-synth-v1";
         public string SimGitSha = "";
@@ -54,6 +62,8 @@ namespace FestPulse.Sim.Runtime
             public Camera Camera;
             public RenderTexture Target;
             public bool Clone;
+            public int Width, Height;
+            public float Fps;  // images per second; 0: the episode's image_every
             public float LabelRangeM = float.MaxValue;
         }
 
@@ -137,7 +147,13 @@ namespace FestPulse.Sim.Runtime
                 if (spot != null) { faller = Faller(rng, spot.Value, 1); agents.Add(faller); }
             }
             bool high = rng.NextDouble() < HighDroneShare;
-            var cams = new List<Capture> { Drone(rng, focus, "d0", id, high), Fixed(FixedCameras[rng.Next(FixedCameras.Length)]) };
+            List<Capture> cams;
+            if (Views.Count > 0)
+            {
+                var (counting, patrol) = DroneViews.For(Views, faller != null ? faller.transform.position : focus);
+                cams = new List<Capture> { At(counting), At(patrol) };
+            }
+            else cams = new List<Capture> { Drone(rng, focus, "d0", id, high), Fixed(FixedCameras[rng.Next(FixedCameras.Length)]) };
 
             Time.captureDeltaTime = 1f / Fps;
             for (int i = 0; i < Mathf.CeilToInt(Fps); i++) yield return null;  // 1 s warm-up
@@ -196,12 +212,29 @@ namespace FestPulse.Sim.Runtime
             return Prepare(new Capture { SensorId = sensorId, Kind = "drone", Camera = cam, Clone = true });
         }
 
+        Capture At(DroneView view)
+        {
+            var go = Instantiate(DroneTemplate.gameObject);
+            go.name = view.SensorId;
+            var cam = go.GetComponent<Camera>();
+            cam.transform.SetParent(null);
+            cam.transform.SetPositionAndRotation(view.Position, view.Rotation);
+            cam.fieldOfView = view.VfovDeg;
+            return Prepare(new Capture
+            {
+                SensorId = view.SensorId, Kind = view.Kind, Camera = cam, Clone = true,
+                Width = view.Width, Height = view.Height,
+                Fps = view.Kind == "drone" && PatrolImageFps > 0f ? PatrolImageFps : view.Fps,
+            });
+        }
+
         Capture Fixed(Camera camera) =>
             Prepare(new Capture { SensorId = camera.name, Kind = "fixed", Camera = camera, LabelRangeM = FixedLabelRangeM });
 
         Capture Prepare(Capture c)
         {
-            c.Target = new RenderTexture(Width, Height, 24, GraphicsFormat.R8G8B8A8_SRGB);
+            if (c.Width == 0) { c.Width = Width; c.Height = Height; }
+            c.Target = new RenderTexture(c.Width, c.Height, 24, GraphicsFormat.R8G8B8A8_SRGB);
             c.Camera.targetTexture = c.Target;
             c.Camera.enabled = false;
             return c;
@@ -231,12 +264,13 @@ namespace FestPulse.Sim.Runtime
                 Zone = BakedCrowd.InGolden(focus) ? "main-golden" : "main-front",
                 DurationS = frames / Fps, Fps = Fps, ImageEvery = imageEvery,
                 Conditions = new ConditionsInfo { TimeOfDay = "night", StageLights = true, DensityTarget = (float)Math.Round(density, 2) },
-                Cameras = cams.Select(Info).ToList(),
+                Cameras = cams.Select(c => Info(c, imageEvery)).ToList(),
                 Events = events,
                 Stage = new StageInfo { StageId = "main" },
             };
             var writer = new EpisodeWriter(OutDir, Manifest(), episode);
-            var readback = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+            var readbacks = cams.ToDictionary(c => c, c => new Texture2D(c.Width, c.Height, TextureFormat.RGB24, false));
+            int Every(Capture c) => ImageSchedule.Every(Fps, c.Fps, imageEvery);
             var occlusion = new CrowdOcclusion(new SceneOcclusion(agents), Crowd);
             var snapshots = new List<PersonSnapshot>();
             try
@@ -244,14 +278,14 @@ namespace FestPulse.Sim.Runtime
                 for (int frame = 0; frame < frames; frame++)
                 {
                     beforeFrame?.Invoke(frame);
-                    bool image = frame % imageEvery == 0;
-                    foreach (var c in cams) c.Camera.enabled = image;
+                    foreach (var c in cams) c.Camera.enabled = frame % Every(c) == 0;
                     yield return new WaitForEndOfFrame();
                     snapshots.Clear();
                     foreach (var a in agents) snapshots.Add(a.Snapshot(precise: true));
                     foreach (var c in cams)
                     {
-                        var spec = Spec(c.Camera);
+                        bool image = frame % Every(c) == 0;
+                        var spec = Spec(c);
                         var people = new List<PersonSnapshot>(snapshots);
                         float keepR2 = (FocusLabelRadiusM + 2f) * (FocusLabelRadiusM + 2f);
                         Crowd.Snapshots(people, new[] { spec }, keep: image ? null
@@ -274,7 +308,8 @@ namespace FestPulse.Sim.Runtime
                         {
                             var previous = RenderTexture.active;
                             RenderTexture.active = c.Target;
-                            readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+                            var readback = readbacks[c];
+                            readback.ReadPixels(new Rect(0, 0, c.Width, c.Height), 0, 0);
                             readback.Apply(false);
                             RenderTexture.active = previous;
                             jpeg = readback.EncodeToJPG(JpegQuality);
@@ -288,24 +323,26 @@ namespace FestPulse.Sim.Runtime
             finally
             {
                 foreach (var c in cams) c.Camera.enabled = false;
-                Destroy(readback);
+                foreach (var readback in readbacks.Values) Destroy(readback);
                 writer.Dispose();
             }
         }
 
-        CameraSpec Spec(Camera cam)
+        static CameraSpec Spec(Capture c)
         {
-            float fy = Height * 0.5f / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            return new CameraSpec(cam.transform.position, cam.transform.rotation, Width, Height, fy, fy, Width * 0.5f, Height * 0.5f);
+            var cam = c.Camera;
+            float fy = c.Height * 0.5f / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            return new CameraSpec(cam.transform.position, cam.transform.rotation, c.Width, c.Height, fy, fy, c.Width * 0.5f, c.Height * 0.5f);
         }
 
-        CameraInfo Info(Capture c)
+        CameraInfo Info(Capture c, int imageEvery)
         {
-            var spec = Spec(c.Camera);
+            var spec = Spec(c);
             var site = SiteFrame.ToSite(c.Camera.transform.position);
             return new CameraInfo
             {
-                SensorId = c.SensorId, Kind = c.Kind, Modality = "rgb", Width = Width, Height = Height,
+                SensorId = c.SensorId, Kind = c.Kind, Modality = "rgb", Width = c.Width, Height = c.Height,
+                ImageEvery = ImageSchedule.Override(ImageSchedule.Every(Fps, c.Fps, imageEvery), imageEvery),
                 Intrinsics = new IntrinsicsInfo { Fx = spec.Fx, Fy = spec.Fy, Cx = spec.Cx, Cy = spec.Cy },
                 HeightM = c.Camera.transform.position.y,
                 StaticPose = new SitePose
@@ -331,7 +368,7 @@ namespace FestPulse.Sim.Runtime
                 string split = _highDrone.Contains(id) || i % 10 == 9 ? "test" : i % 10 == 4 ? "val" : "train";
                 splits[split].Add(id);
             }
-            return new ManifestInfo
+            var manifest = new ManifestInfo
             {
                 Dataset = Dataset,
                 Created = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
@@ -357,6 +394,15 @@ namespace FestPulse.Sim.Runtime
                 Splits = splits,
                 TestHoldout = new TestHoldoutInfo { CameraHeightM = new List<float[]> { new[] { 90f, 130f } } },
             };
+            if (Views.Count > 0)
+            {
+                manifest.GeneratorConfig["clip_cameras"] = "final drone positions (config/): the counting drone above the spot "
+                    + "and a patrol drone holding at a stop that sees it, 2560x1440; images at the sensor's fps for the counting drone, "
+                    + (PatrolImageFps > 0f ? $"at {PatrolImageFps} fps for the patrol drone" : "and for the patrol drone");
+                manifest.GeneratorConfig.Remove("drone_heights_m");
+                manifest.TestHoldout = new TestHoldoutInfo();  // no unseen height at the final positions
+            }
+            return manifest;
         }
 
         static float Lerp(System.Random rng, float a, float b) => a + (float)rng.NextDouble() * (b - a);
