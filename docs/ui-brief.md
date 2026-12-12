@@ -1,6 +1,6 @@
 # UI brief – FestPulse Control, dispatch screen
 
-Status: **approved by S on 12 Dec 2026 with the corrections below; palette = the current green theme without its glow.** The old screen stays at `/classic` as a fallback.
+Status: **approved by S on 12 Dec 2026 with the corrections below; palette from the festival's colours (pink #EE43DF, green #74F84C, white #F0F0F0, navy #0A1230), no logo on screen.** The old screen stays at `/classic` as a fallback.
 Mockup: `docs/ui-mockup.html` (static, open it in a browser at 1920x1080).
 
 ## 1. Purpose and audience
@@ -11,34 +11,35 @@ It replaces the stopgap `ml/demo/index.html` look (night-festival theme, glow). 
 
 ## 2. Visual principles
 
-- **Professional before festive.** The festival theme shows in one accent colour and the brand name, not in effects. No glow, no gradients, no animation except the pulse of an incident that waits for a decision.
-- **Colour means something.** Red, amber and green are reserved for status. The accent is brand and selection only. Everything else is neutral.
+- **Professional before festive.** The festival theme shows in two brand colours (pink and green) on a few elements and in the brand name, not in effects. No glow, no gradients, no animation except the pulse of an incident that waits for a decision.
+- **Colour means something.** Red-orange, amber and grey are reserved for status. Pink and green are brand and selection only. Everything else is neutral.
 - **Never colour alone.** Every status carries a word and an icon as well (colour-blind operators, projector colour shifts).
 - **Data first.** Numbers are tabular, labels short, nothing decorative inside the map.
 
 ## 3. Palette (limited)
 
-The values are the current green theme's, without its glow and gradients.
+The values come from the festival's colours; no gradients, no glow. The festival's logo is never on screen.
 
 | Token | Role | Value |
 |---|---|---|
-| `--bg` | page background | `#0C0614` |
-| `--surface` | panels, cards | `#150B24` |
-| `--surface-2` | raised element inside a panel (tile header, selected row) | `#1E1233` |
-| `--border` | 1 px lines between surfaces | `#3A2660` |
-| `--text` | main text | `#F4EFFF` |
-| `--text-muted` | secondary text, map outlines | `#B3A6D1` |
-| `--accent` | lime, used sparingly: the 2 px line under the top bar, the brand mark, the selected drone, the focus ring. **Never a status.** | `#B6FF3B` |
-| `--critical` | critical incident, person down, failed connection | `#FF3B30` |
+| `--bg` | page background: navy | `#0A1230` |
+| `--surface` | panels, cards: a lighter navy | `#101A3D` |
+| `--surface-2` | raised element inside a panel (tile header, card) | `#17234D` |
+| `--border` | 1 px lines between surfaces | `#26355F` |
+| `--text` | main text: white | `#F0F0F0` |
+| `--text-muted` | secondary text, map outlines | `#A3ADCB` |
+| `--pink` | brand: the "Fest" of the title, focus ring. **Never a status.** | `#EE43DF` |
+| `--green` | brand: the "Pulse" of the title, the 2 px line under the top bar, the selected drone, the Live badge. **Never a status.** | `#74F84C` |
+| `--critical` | critical incident, person down, failed connection: red-orange, apart from the pink | `#FF5A1F` |
 | `--attention` | waits for a decision (detected), attention-level density | `#FFB020` |
-| `--ok` | resolved, connection live: a cool mint, apart from the lime accent | `#3EE8C0` |
-| `--density` | density heat map, one hue | `#C8B6FF` |
+| `--resolved` | resolved: neutral grey with ✓ | `#9AA3BA` |
+| `--density` | density ramp: transparent at 1 /m², full pink at 4, near white (`#FFE4FA`) from 5 | `#EE43DF` |
 
 Rules:
-- If S's accent is a green, `--ok` moves to a cooler green that stays clearly apart from it, and the "always with a word or icon" rule keeps them apart anyway.
-- The accent must not be close to red or amber in hue.
+- Green is brand now, so resolved is a neutral grey with ✓, and critical is red-orange so it is never read as the brand pink.
+- The brand colours must not be close to the status colours in hue: hence critical in red-orange, away from the pink.
 - Contrast: `--text` on `--surface` at least 7:1, `--text-muted` on `--surface` at least 4.5:1 (check with the final colours).
-- Map content: people dots in `--text`; outlines in `--text-muted`; density as a **smooth heat map in one hue (`--density`) that gets stronger with density**: cells blurred into each other, transparent below 2 /m², light from 2 to 5 /m², strong from 5 /m². Legend: "density 2–5 · ≥5 /m²".
+- Map content: people dots in `--text`; outlines in `--text-muted`; density as a **smooth heat map in one hue (`--density`) that gets stronger with density**: pink cells blurred a little into each other, transparent at 1 /m², full pink at 4, near white from 5, opaque enough to read from 3 m. Legend: a colour bar marked 1 / 2 / 4 / 5+ people per m².
 
 ## 4. Type
 
@@ -76,14 +77,14 @@ Nothing below 14 px: it would not read on the projector.
 ```
 
 ### 6.1 Top bar: context of the stage
-Left: brand mark (accent) and "FestPulse Control". Then the festival clock (display). Then the stage context for the zone in view: stage name, phase (build-up, drop, breakdown), **drop countdown** (display), BPM, and moshpit risk as a status chip (amber "Elevated", red "Maximum"). Right: **either** a SIMULATION chip (neutral, outlined) when the source is synthetic, **or** the connection chip ("✓ Live" in `--ok`) when it is live, never both; "Offline" in `--critical` whenever the connection drops. Then the sound toggle. Under the bar, a 2 px `--accent` line.
+Left: "FestPulse" ("Fest" in `--pink`, "Pulse" in `--green`) and "Control" in white. Then the festival clock (display). Then the stage context for the zone in view: stage name, phase (build-up, drop, breakdown), **drop countdown** (display), BPM, and moshpit risk as a status chip (amber "Elevated", red "Maximum"). Right: **either** a SIMULATION chip (neutral, outlined) when the source is synthetic, **or** the connection chip ("● Live" in `--green`) when it is live, never both; "Offline" in `--critical` whenever the connection drops. Then the sound toggle. Under the bar, a 2 px `--green` line. At 1366 x 768 the side columns narrow and BPM, perception time and the sound label hide.
 
 ### 6.2 Drone strip: one live panel per drone
 - One tile per drone sensor, in the order of `config/sensors.yaml`; fixed cameras are not in the strip (they appear as sources on incident cards).
 - Tile: 302 x 170 image from `/frame/<sensor>`, **cropped automatically to the part with people**: the 16:9 region around all current boxes plus a margin, eased between frames, never smaller than 25 % of the frame. Boxes drawn on top so they are visible at that zoom: people as 1.5 px `--text` outlines, `person_down` and the incident's person as 3 px `--critical` boxes.
 - A **thermal** drone is shown in greys (no false colour).
 - Header row on `--surface-2`: drone name ("Drone T1"), modality ("RGB" / "Thermal"), and on the right **fps** (measured, last 5 s) and **latency** (now minus the frame's timestamp, in ms).
-- States: live (normal), **stale** (no frame for more than 3 s: image dimmed, "No signal · 12 s" in `--attention`), **selected** (2 px `--accent` border; the map highlights that drone's footprint).
+- States: live (normal), **stale** (no frame for more than 3 s: image dimmed, "No signal · 12 s" in `--attention`), **selected** (2 px `--green` border; the map highlights that drone's footprint).
 - A drone that sees an open incident gets a small status chip on its tile ("1 incident").
 
 ### 6.3 Map (centre)
@@ -118,7 +119,7 @@ The operator confirms, the system never does. Commands go over the same websocke
 | zone outlines | – | `config/site.yaml` zones, in `site.static()` |
 
 ## 9. Decisions (S, 12 Dec 2026)
-1. Colours: the current green theme, no glow (section 3).
+1. Colours: the festival's pink, green, white and navy (section 3); status colours stay apart from the brand ones.
 2. Drone strip: left column.
 3. Fixed cameras: incident sources only, no tiles.
 4. Crop: 128 px in the queue, zoomed on the person.

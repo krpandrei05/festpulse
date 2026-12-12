@@ -2,7 +2,8 @@
 
 90 s, labels at 5 fps (the edge's rate). About 300 people at irregular spots in the
 14 x 11.5 m in front of the barrier, denser towards the stage (~0.9/m² at the back,
-~4/m² at the barrier), each swaying a little at their own pace. A circle pit is open in
+packed against the barrier: about 3.3/m² on the smoothed ground map, under the 4/m² that
+would raise a density incident), each swaying a little at their own pace. A circle pit is open in
 the middle: 8 runners inside a ring of ~4.5/m² (the pit-edge density of the check in
 ml/tests/test_ground_map.py). Events:
 - 25 s: a person in the crowd falls (incident at ~31 s);
@@ -32,6 +33,7 @@ CROWD_FALL_NEAR = (4.5, 32.0)
 FIGHT_T = (38.0, 46.0)
 FIGHT_AT = (4.5, 24.5)
 MIN_GAP_M = 0.33
+BARRIER_BAND_M, BARRIER_D = 3.0, 8.5          # packed against the barrier (not thinned)
 TARGET_PEOPLE = 300
 
 
@@ -72,6 +74,8 @@ def target_density(x: float, y: float, crowd_scale: float = 1.0) -> float:
         return 0.0                                           # the open pit
     if r < PIT_RING_R:
         return max(d, 4.7)                                   # pushed together around it
+    if y > y1 - BARRIER_BAND_M:                              # pressed against the barrier
+        return max(d, BARRIER_D * max(0.3, side) * (1 - (y1 - y) / BARRIER_BAND_M * 0.5))
     return d
 
 
