@@ -596,12 +596,13 @@ namespace FestPulse.Sim.EditorTools
             drone.transform.position = drone.At(0f);
         }
 
-        /// <summary>A quadcopter about 2.4 m across whose belly is 0.3 m above `at`.</summary>
+        /// <summary>A quadcopter about 4 m across (large, to be seen from far) above `at`.</summary>
         static DronePatrol Drone(Transform parent, string name, Vector3 at, Quaternion heading)
         {
             var drone = new GameObject(name).AddComponent<DronePatrol>();
             drone.transform.SetParent(parent, false);
             drone.transform.SetPositionAndRotation(at, heading);
+            drone.transform.localScale = Vector3.one * DroneScale;
             var red = SiteMaterials.Screen("DroneLightRed", new Color(1f, 0.08f, 0.05f));
             var green = SiteMaterials.Screen("DroneLightGreen", new Color(0.1f, 1f, 0.2f));
 
@@ -616,7 +617,7 @@ namespace FestPulse.Sim.EditorTools
             {
                 b.Beam(_dark, new Vector3(0, deck, 0), m, 0.09f);
                 b.Cylinder(_dark, m - Vector3.up * 0.06f, 0.1f, 0.18f);
-                b.Box(m.z > 0 ? green : red, m - Vector3.up * 0.12f, new Vector3(0.16f, 0.1f, 0.16f));
+                b.Box(m.z > 0 ? green : red, m - Vector3.up * 0.14f, new Vector3(0.34f, 0.16f, 0.34f));
             }
             Movable(b.Emit(drone.transform, "Body", false));
 
@@ -634,6 +635,8 @@ namespace FestPulse.Sim.EditorTools
             return drone;
         }
 
+        const float DroneScale = 1.7f;
+
         static void Movable(GameObject root)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = false;
@@ -647,6 +650,9 @@ namespace FestPulse.Sim.EditorTools
             spawner.transform.SetPositionAndRotation(stage.TransformPoint(0, 0, origin),
                                                      stage.rotation * Quaternion.Euler(0, 180, 0));
             spawner.Count = 350;
+            // Behind the sound tower, between the delay towers and clear of the ambulance's road.
+            spawner.BackCount = 300;
+            spawner.BackArea = Rect.MinMaxRect(-22, origin - 135, 28, origin - 92);
             spawner.MinSpacing = 0.75f;
             spawner.CrowdAreas = new[]  // local x, and distance from front of house toward the stage
             {
@@ -703,7 +709,7 @@ namespace FestPulse.Sim.EditorTools
             // The moshpit: in the view of drone-t1 and well clear of the fall spot, so a fallen
             // person is never inside the pit.
             var pit = crowd.transform.InverseTransformPoint(stage.TransformPoint(PitSpot.x, 0f, PitSpot.y));
-            crowd.MosherCount = 16;
+            crowd.MosherCount = 12;
             crowd.PitCentre = new Vector2(pit.x, pit.z);
 
             var live = new GameObject("LiveDemo");

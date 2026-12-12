@@ -30,6 +30,11 @@ namespace FestPulse.Sim.Runtime
         [Tooltip("How far (degrees) standing and dancing people turn away from the stage.")]
         public float FacingSpreadDeg = 30f;
 
+        [Header("Back of the crowd")]
+        [Tooltip("More people where no camera of the demo looks, for a full-looking festival. They do not change where anyone else stands.")]
+        public int BackCount;
+        public Rect BackArea;
+
         [Header("Scripted fall (FallScenario)")]
         public bool HasFaller;
         [Tooltip("The one who will fall: an index into Avatars, where they stand (local x/z) and face.")]
@@ -46,7 +51,7 @@ namespace FestPulse.Sim.Runtime
         public int MosherCount;
         [Tooltip("Centre of the pit, local x/z. Nobody else is spawned within PitRadius + 1.5 m.")]
         public Vector2 PitCentre;
-        public float PitRadius = 3.8f;
+        public float PitRadius = 3.5f;
 
         public readonly List<PersonAgent> Moshers = new List<PersonAgent>();
         public Vector3 PitCentreWorld => transform.TransformPoint(new Vector3(PitCentre.x, 0f, PitCentre.y));
@@ -105,6 +110,16 @@ namespace FestPulse.Sim.Runtime
                 float yaw = Mathf.Atan2(FightCentre.x - pos.x, FightCentre.y - pos.z) * Mathf.Rad2Deg;
                 var fighter = Spawn(Avatars[rng.Next(Avatars.Length)], _people.Count + 1, PersonActivity.Idle, pos, yaw, rng.Next());
                 Fighters.Add(fighter);
+            }
+            var back = new System.Random(Seed + 1);
+            for (int i = 0; i < BackCount; i++)
+            {
+                var activity = back.NextDouble() < 0.7 ? PersonActivity.Dancing : PersonActivity.Idle;
+                var pos = FreeSpot(back, BackArea, placed);
+                placed.Add(pos);
+                float yaw = Mathf.Atan2(Focus.x - pos.x, Focus.y - pos.z) * Mathf.Rad2Deg
+                            + FacingSpreadDeg * (2f * (float)back.NextDouble() - 1f);
+                Spawn(Avatars[back.Next(Avatars.Length)], _people.Count + 1, activity, pos, yaw, back.Next());
             }
         }
 
