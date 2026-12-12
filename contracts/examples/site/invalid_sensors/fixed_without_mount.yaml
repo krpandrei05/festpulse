@@ -1,0 +1,17 @@
+# expect: needs a mount
+sensors:
+  - id: cam-foh-1
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 2
+    image: [1280, 720]
+    vfov_deg: 60
+  - id: drone-t1-rgb
+    kind: tethered
+    modality: rgb
+    drone: drone-t1
+    model: yolo11n
+    fps: 1
+    image: [1280, 720]
+    vfov_deg: 60

@@ -15,7 +15,8 @@
     "precompiledReferences": [
         "nunit.framework.dll",
         "MQTTnet.dll",
-        "Newtonsoft.Json.dll"
+        "Newtonsoft.Json.dll",
+        "YamlDotNet.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

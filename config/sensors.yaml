@@ -1,0 +1,45 @@
+# Cameras (docs/architecture.md section 5). Positions in the site frame of site.yaml;
+# heading in degrees clockwise from north, pitch negative downwards.
+# cam-foh-1 and the two delay-tower poles see the main stage pit from three sides.
+# Drone cameras are added with the orchestrator tickets.
+sensors:
+  - id: cam-foh-1
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 2
+    image: [1280, 720]
+    vfov_deg: 60
+    mount: {position: [227.0, 300.9, 12.0], heading_deg: 198, pitch_deg: -18}
+  - id: cam-pole-2
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 2
+    image: [1280, 720]
+    vfov_deg: 60
+    mount: {position: [175.4, 297.1, 10.0], heading_deg: 125, pitch_deg: -18}
+  - id: cam-pole-3
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 2
+    image: [1280, 720]
+    vfov_deg: 60
+    mount: {position: [266.6, 267.5, 10.0], heading_deg: 271, pitch_deg: -18}
+  - id: cam-gate-main
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 1
+    image: [1280, 720]
+    vfov_deg: 60
+    mount: {position: [215.0, 545.0, 6.0], heading_deg: 331, pitch_deg: -18}
+  - id: cam-backstage-1
+    kind: fixed
+    modality: rgb
+    model: yolo11n
+    fps: 1
+    image: [1280, 720]
+    vfov_deg: 60
+    mount: {position: [236.0, 200.0, 5.0], heading_deg: 288, pitch_deg: -12}

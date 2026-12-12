@@ -1,0 +1,25 @@
+# expect: unknown zone
+geo_origin: {lat: 45.0, lon: 28.0}
+bounds: [0, 0, 100, 100]
+ground_cell_m: 2.0
+zones:
+  - id: pit
+    name: Pit
+    polygon: [[10, 10], [40, 10], [40, 40], [10, 40]]
+    adjacent: [yard, ghost]
+    stage: main
+    owner_node: central-a
+  - id: yard          # listed last: it only gets what no earlier zone claims
+    name: Yard
+    polygon: [[0, 0], [100, 0], [100, 100], [0, 100]]
+    adjacent: [pit]
+    owner_node: central-a
+stages:
+  - {id: main, name: Main stage, position: [25, 5], front_zones: [pit]}
+restricted_areas:
+  - {id: backstage, zone: pit, polygon: [[20, 0], [30, 0], [30, 8], [20, 8]]}
+walkable:
+  obstacles:
+    - {id: barrier, kind: barrier, polygon: [[10, 9], [40, 9], [40, 9.5], [10, 9.5]]}
+landmarks:
+  - {id: gate, name: Gate, point: [0, 50], facing: 90}

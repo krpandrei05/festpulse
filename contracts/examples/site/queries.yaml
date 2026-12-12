@@ -1,0 +1,10 @@
+# Expected answers on minimal.yaml, shared by the Python and C# loaders.
+zone_at:
+  - {point: [25, 25], zone: pit}        # inside pit and yard: the first listed wins
+  - {point: [70, 70], zone: yard}
+  - {point: [120, 50], zone: null}      # outside every zone
+# Published WGS84 lengths of a degree at latitude 45: 111.132 km north, 78.847 km east.
+geo:
+  - {lat: 45.001, lon: 28.0, xy: [0.0, 111.13]}
+  - {lat: 45.0, lon: 28.001, xy: [78.85, 0.0]}
+  - {lat: 44.999, lon: 27.999, xy: [-78.85, -111.13]}

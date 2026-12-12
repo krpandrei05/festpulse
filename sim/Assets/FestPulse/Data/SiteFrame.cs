@@ -13,6 +13,8 @@ namespace FestPulse.Sim.Data
     {
         public static Vector3 ToSite(Vector3 unity) => new Vector3(unity.x, unity.z, unity.y);
 
+        public static Vector3 ToUnity(double x, double y, double z = 0) => new Vector3((float)x, (float)z, (float)y);
+
         public static float[] Ground(Vector3 unity) => new[] { unity.x, unity.z };
 
         /// <summary>Camera-to-site rotation as [qx, qy, qz, qw], OpenCV camera axes.</summary>

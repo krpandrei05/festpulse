@@ -1,0 +1,22 @@
+# Hand-placed visual-only props of the FestivalSite scene (site frame of config/site.yaml).
+# Positions are approximate, read off the 2026 festival map and aftermovies.
+ferris_wheel: {point: [318, 512], heading_deg: 150, radius: 18}
+rides: [[285, 488], [335, 478], [278, 530]]
+bars:  # x, y, heading the counter faces
+  - [112, 285, 75]
+  - [137, 335, 75]
+  - [318, 300, 290]
+  - [345, 375, 290]
+  - [255, 440, 200]
+food_stalls:
+  - [420, 318, 0]
+  - [440, 318, 0]
+  - [460, 318, 0]
+  - [480, 318, 0]
+  - [500, 318, 0]
+  - [420, 393, 180]
+  - [440, 393, 180]
+  - [460, 393, 180]
+  - [480, 393, 180]
+  - [500, 393, 180]
+car_park: {point: [150, 610], heading_deg: 60, rows: 5, columns: 16}

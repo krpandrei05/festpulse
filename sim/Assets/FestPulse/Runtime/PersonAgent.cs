@@ -16,8 +16,9 @@ namespace FestPulse.Sim.Runtime
         public int Pid;
         public PersonActivity Activity;
         public int Seed;
-        [Tooltip("Walk targets are drawn from this rectangle of Unity x (x) and z (y).")]
+        [Tooltip("Walk targets are drawn from this rectangle of x (x) and z (y), local to Frame.")]
         public Rect WalkArea = new Rect(-20f, 0f, 40f, 30f);
+        public Transform Frame;  // null: world
         public float TurnSpeedDeg = 120f;
 
         // Face points relative to the Head bone, in the character's frame (facing +z, +x = its
@@ -82,9 +83,12 @@ namespace FestPulse.Sim.Runtime
             transform.rotation = Quaternion.RotateTowards(transform.rotation, want, TurnSpeedDeg * Time.deltaTime);
         }
 
-        void PickTarget() => _target = new Vector3(
-            WalkArea.xMin + (float)_rng.NextDouble() * WalkArea.width, 0f,
-            WalkArea.yMin + (float)_rng.NextDouble() * WalkArea.height);
+        void PickTarget()
+        {
+            var p = new Vector3(WalkArea.xMin + (float)_rng.NextDouble() * WalkArea.width, 0f,
+                                WalkArea.yMin + (float)_rng.NextDouble() * WalkArea.height);
+            _target = Frame != null ? Frame.TransformPoint(p) : p;
+        }
 
         /// <summary>This person right now, in Unity world space.</summary>
         public PersonSnapshot Snapshot()
