@@ -1,4 +1,6 @@
-# Handoff: Phase 3 (Tickets) done → Phase 4 (parallel tracks)
+# Handoff (A): Phase 3 (Tickets) done → Phase 4 (parallel tracks)
+
+A's handoff file. S keeps his own in `docs/handoff-s.md` (not created yet); until then this file is the latest for both.
 
 Written 12 Dec 2026, at the end of the Phase 3 session (Andrei, A, at the keyboard). The next session is Phase 4 in `docs/plan.md`: A on the simulator track, Solomon (S) on the ML track, each from his own GitHub issues. Use Sonnet for implementation (`docs/plan.md`, working rules).
 
@@ -55,4 +57,4 @@ Written 12 Dec 2026, at the end of the Phase 3 session (Andrei, A, at the keyboa
 - `mattpocock-skills:codebase-design`: before laying out `services/` in A6, to keep edge, central and inference modules deep and testable.
 - `mattpocock-skills:diagnosing-bugs`: when the end-to-end tracer (A6) misbehaves.
 - `mattpocock-skills:domain-modeling`: if new terms appear (e.g. export versions, realism renders) that belong in `CONTEXT.md`.
-- `mattpocock-skills:handoff`: at the end of Phase 4, saved to `docs/handoff.md`.
+- `mattpocock-skills:handoff`: at the end of Phase 4, saved to `docs/handoff-a.md` (S writes `docs/handoff-s.md`; see `docs/plan.md`, working rules).

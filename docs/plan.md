@@ -19,7 +19,7 @@ Abbreviations:
 - **The teammate** writes ML code with CC on his laptop and runs it on Colab or Kaggle (the notebook pulls the code from the repo).
  
 ## Working rules
-- **New session for every phase.** At the end, run **mattpocock-skills:handoff** and save the result to `docs/handoff.md`.
+- **New session for every phase.** At the end, run **mattpocock-skills:handoff** and save the result to **your own** handoff file: `docs/handoff-a.md` (A) or `docs/handoff-s.md` (S). Never write the other person's file: both tracks run in parallel, and one shared file would be overwritten. In a joint phase (A + S), the person at the keyboard writes their own file and tells the other. At the start of a session, read your own handoff, plus the other person's when your work depends on theirs.
 - **Model:** Opus for the decisions in phases 0, 1 and 3 and for hard bugs; Sonnet for implementation in phases 4–8.
 - **Usage:**
   - precise requests;

@@ -1,5 +1,5 @@
 ## Docs
-Start each session with `docs/handoff.md`, then the current phase in `docs/plan.md`.
+Start each session with your own handoff (`docs/handoff-a.md` for A, `docs/handoff-s.md` for S; the other one if yours does not exist yet), then the current phase in `docs/plan.md`. Write only your own handoff file, so parallel sessions never overwrite each other.
 - `docs/design-decisions.md`: product decisions and their reasons; check it before any design choice.
 - `docs/architecture.md`: components, repo layout, MQTT contract, ML interfaces; check it before writing code or touching `contracts/`.
 - `CONTEXT.md`: domain terms. `docs/adr/`: decisions with their trade-offs.
