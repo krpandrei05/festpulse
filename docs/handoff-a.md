@@ -16,7 +16,7 @@ Written 12 Dec 2026, at the end of the Phase 3 session (Andrei, A, at the keyboa
 
 ## Decisions taken in this session, with reasons not written elsewhere
 
-- **The `to-tickets` skill was not available**, so its method was applied by hand: two tracks, vertical first slices, cross-track dependencies written as "S needs … from A". The ticket generator was a throwaway script; the issues are the source of truth now.
+- **The `to-tickets` skill was not in the agent's skill list**, so its method was applied by hand (it was never tried with a slash command): two tracks, vertical first slices, cross-track dependencies written as "S needs … from A". The ticket generator was a throwaway script; the issues are the source of truth now.
 - **Track prefix in titles instead of extra labels**, to keep the label set to the five triage labels (`docs/agents/triage-labels.md`). The four missing triage labels were created on GitHub in this session.
 - **Docs were committed on `main` directly** (docs-only change), as the earlier handoff commit was.
 
@@ -26,7 +26,7 @@ Written 12 Dec 2026, at the end of the Phase 3 session (Andrei, A, at the keyboa
 - **S has not been told yet** about the `docs/` changes in `c19e3cf` (rule in `CLAUDE.md`): the new G2 baseline, his `cyclic-motion@1` rule twin, and A writing two rules in `ml/festpulse_ml/rules/` through a PR he reviews.
 - **The G3 time is not fixed:** `docs/plan.md` says "at least 4 h before Phase 7"; set the hour once the submission time is known. G2 is relative (6 h after `fp-synth-v1` reaches S).
 - **Drone input size** is 1280 provisionally (`docs/design-decisions.md` §10.4); final after ticket S8.
-- **Skills `to-tickets` and `implement` were missing** from the session, although `docs/plan.md` names them for Phases 3–6. `handoff` worked. Reinstall or update the mattpocock plugin if `implement` is wanted.
+- **Skills missing from the agent's list may still be installed.** `to-tickets`, `implement` and `handoff` were not in the list, yet `/mattpocock-skills:handoff` loaded when the user typed it. To be sure a skill runs, type it with a slash (e.g. `/mattpocock-skills:implement #2`); naming it in the prompt works only for skills in the agent's list.
 
 ## Carried over from the Phase 2 handoff (still true)
 
