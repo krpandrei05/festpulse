@@ -56,6 +56,8 @@ from festpulse_ml.perception.posture import PostureRule                   # noqa
 from festpulse_ml.registry import load as load_analyzer                   # noqa: E402
 
 DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1,density-threshold@1"
+FPS_WINDOW_S = 5.0          # fps per sensor is measured over this much data time
+CROP_RADIUS_M = 4.0         # the crop shows the person nearest the incident, within this
 DEFAULT_WEIGHTS = REPO / "ml" / "models" / "fp-person-det" / "0.1.0" / "weights.pt"
 KEEP_S = 15.0                            # longest analyzer window kept per sensor
 MOTION_ANALYZERS = ("asym-motion", "cyclic-motion")   # per-track motion: need stable ids
@@ -206,6 +208,12 @@ class Pipeline:
         self.alerts: list = []
         self.candidates: Counter = Counter()
         self.perception_ms: list[float] = []
+        # per sensor, for the screen: frame times of the last 5 s, when the newest frame was
+        # processed (wall clock) and how long that took, the newest frame that has an image
+        self.seen: dict[str, deque[float]] = {s: deque() for s in detectors}
+        self.done_at: dict[str, tuple[float, float]] = {}
+        self.last_with_image: dict[str, tuple[Path, FrameObs]] = {}
+        self.crops: dict[str, dict] = {}            # incident id -> the drone view that raised it
 
     def feed(self, step: Step) -> None:
         with self.lock:
@@ -220,9 +228,17 @@ class Pipeline:
         cam = episode_camera(self.cams[step.sensor_id], step.line.pose)
         self.camera_now[step.sensor_id] = cam
         obs = self.perception[step.sensor_id].observe(step, ts, step.line.frame_idx, cam)
-        self.perception_ms.append((time.perf_counter() - start) * 1000)
+        took_ms = (time.perf_counter() - start) * 1000
+        self.perception_ms.append(took_ms)
         self.latest[step.sensor_id] = obs
         self.latest_image[step.sensor_id] = step.image
+        self.done_at[step.sensor_id] = (time.time(), took_ms)
+        if step.image is not None:
+            self.last_with_image[step.sensor_id] = (step.image, obs)
+        seen = self.seen[step.sensor_id]
+        seen.append(ts)
+        while seen and ts - seen[0] > FPS_WINDOW_S:
+            seen.popleft()
         q = self.frames[step.sensor_id]
         q.append(obs)
         while q and ts - q[0].ts > KEEP_S:
@@ -308,14 +324,24 @@ class Pipeline:
             cams = []
             for s, obs in self.latest.items():
                 cam = self.cams[s]
-                cams.append({"sensor": s, "kind": cam.kind, "width": cam.width, "height": cam.height,
+                seen = self.seen.get(s) or ()
+                span = seen[-1] - seen[0] if len(seen) > 1 else 0.0
+                done, took = self.done_at.get(s, (None, 0.0))
+                age_ms = None if done is None else (time.time() - done) * 1000
+                cams.append({"sensor": s, "kind": cam.kind, "modality": cam.modality,
+                             "fps": round((len(seen) - 1) / span, 1) if span > 0 else None,
+                             "age_ms": None if age_ms is None else round(age_ms),
+                             "latency_ms": None if age_ms is None else round(age_ms + took),
+                             "width": cam.width, "height": cam.height,
                              "image": self.latest_image.get(s) is not None, "frame_id": obs.frame_id,
                              "boxes": [[round(t.box.x1), round(t.box.y1), round(t.box.x2), round(t.box.y2),
                                         int(t.box.cls == "person_down")] for t in obs.tracks]})
             incidents = [{"id": i.incident_id, "type": _v(i.type), "level": i.level, "state": i.state,
                           "raised_by": i.raised_by, "x": i.location.ground[0], "y": i.location.ground[1],
                           "sigma": i.location.sigma_m, "sources": [x.sensor_id for x in i.sources],
-                          "t_first": round(i.timeline[0].ts / 1000 - EPOCH0, 1) if i.timeline else None}
+                          "t_first": round(i.timeline[0].ts / 1000 - EPOCH0, 1) if i.timeline else None,
+                          "crop": {k: v for k, v in self.crops[i.incident_id].items() if k != "image"}
+                          if i.incident_id in self.crops else None}
                          for i in self.incidents.values()]
             alerts = [{"id": a.alert_id, "incident_id": a.incident_id, "role": a.role, "level": a.level,
                        "title": a.title, "kind": a.kind, "t": round(a.ts / 1000 - EPOCH0, 1)}
@@ -341,11 +367,34 @@ class Pipeline:
                              "perception_ms_p50": round(statistics.median(self.perception_ms[-50:]), 1)
                              if self.perception_ms else None}}
 
+    def _crop_at_detection(self, inc, now: float) -> dict | None:
+        """The image and box of the person the incident is about, as one camera saw them when it
+        was raised: a drone among its sources first, else any camera with an image."""
+        sources = [x.sensor_id for x in inc.sources]
+        order = sorted(self.last_with_image, key=lambda s: (s not in sources, self.cams[s].kind == "fixed"))
+        gx, gy = inc.location.ground
+        for s in order:
+            image, obs = self.last_with_image[s]
+            near = [t for t in obs.tracks if t.ground is not None
+                    and (t.ground[0] - gx) ** 2 + (t.ground[1] - gy) ** 2 <= CROP_RADIUS_M ** 2]
+            if not near:
+                continue
+            best = min(near, key=lambda t: (t.box.cls != "person_down",
+                                            (t.ground[0] - gx) ** 2 + (t.ground[1] - gy) ** 2))
+            b = best.box
+            return {"sensor": s, "image": str(image), "frame_id": obs.frame_id,
+                    "t": round(now - EPOCH0, 1), "box": [round(b.x1), round(b.y1), round(b.x2), round(b.y2)]}
+        return None
+
     def _show(self, out, now: float) -> None:
         t = now - EPOCH0
         for inc in out.incidents:
             new = inc.incident_id not in self.incidents
             self.incidents[inc.incident_id] = inc
+            if new:
+                crop = self._crop_at_detection(inc, now)
+                if crop:
+                    self.crops[inc.incident_id] = crop
             g = inc.location.ground
             self.echo(f"[t={t:6.1f}s] {'NEW    ' if new else 'UPDATE '} {inc.incident_id} {_v(inc.type)} "
                       f"level={inc.level} state={inc.state} raised_by={inc.raised_by} "

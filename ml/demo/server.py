@@ -45,6 +45,20 @@ from festpulse_ml.perception.posture import PostureRule            # noqa: E402
 COMMANDS = ("confirm", "dismiss", "resolve")
 
 
+def sensor_names(path: Path = REPO / "config" / "sensors.yaml") -> dict[str, str]:
+    """Screen names: \"Drone T1\" for a drone's camera, the id for the rest."""
+    import yaml
+    try:
+        sensors = yaml.safe_load(path.read_text(encoding="utf-8"))["sensors"]
+    except (OSError, KeyError, TypeError):
+        return {}
+    return {x["id"]: "Drone " + x["drone"].removeprefix("drone-").upper() if x.get("drone") else x["id"]
+            for x in sensors}
+
+
+SENSOR_NAMES = sensor_names()
+
+
 class Runner:
     """Feeds the pipeline from a source at the data's own pace (times speed), in a thread."""
 
@@ -90,6 +104,8 @@ def moshpit_risk(stage: dict | None) -> str | None:
 def decorate(snap: dict, pipeline, site: DemoSite | None, simulation: bool) -> dict:
     """The pipeline's snapshot plus what only the screen needs."""
     snap["simulation"] = simulation
+    for cam in snap.get("cameras", []):
+        cam["name"] = SENSOR_NAMES.get(cam["sensor"], cam["sensor"])
     snap["moshpit_risk"] = moshpit_risk(snap.get("stage"))
     if site is None:
         snap["clock"] = festival_clock(snap["t"])
@@ -100,15 +116,47 @@ def decorate(snap: dict, pipeline, site: DemoSite | None, simulation: bool) -> d
     open_ = [i for i in snap["incidents"] if i["state"] not in ("resolved", "handed_over", "dismissed")]
     teams = site.assign(open_, snap["zone"], grid)
     for inc in snap["incidents"]:
+        inc["place"] = site.place(inc["x"], inc["y"], snap["zone"])
         r = teams.get(inc["id"])
         inc["responder"] = None if r is None else {"team": r.team_id, "name": r.name, "role": r.role,
                                                      "eta_s": r.eta_s, "path": r.path}
     return snap
 
 
-def page_response(path: str, frame: callable = lambda sensor: None) -> Response | None:
+def crop_jpeg(crop: dict | None, out_px: int = 256) -> bytes | None:
+    """A square crop zoomed on the person of an incident, with a thick red box (docs/ui-brief.md
+    §6.4): the box plus a margin, at least 32 px of source, scaled to out_px."""
+    if not crop or not Path(crop["image"]).exists():
+        return None
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    img = Image.open(crop["image"]).convert("RGB")
+    x1, y1, x2, y2 = crop["box"]
+    side = max(32, round(1.8 * max(x2 - x1, y2 - y1)))
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    left = min(max(0, round(cx - side / 2)), max(0, img.width - side))
+    top = min(max(0, round(cy - side / 2)), max(0, img.height - side))
+    k = out_px / side
+    out = img.crop((left, top, left + side, top + side)).resize((out_px, out_px), Image.LANCZOS)
+    ImageDraw.Draw(out).rectangle([(x1 - left) * k - 4, (y1 - top) * k - 4, (x2 - left) * k + 4, (y2 - top) * k + 4],
+                                  outline=(255, 59, 48), width=max(4, out_px // 40))
+    buf = BytesIO()
+    out.save(buf, "JPEG", quality=88)
+    return buf.getvalue()
+
+
+def _jpeg(body: bytes) -> Response:
+    return Response(200, "OK", Headers({"Content-Type": "image/jpeg", "Content-Length": str(len(body)),
+                                        "Cache-Control": "no-store"}), body)
+
+
+def page_response(path: str, frame: callable = lambda sensor: None,
+                  crop: callable = lambda incident_id: None) -> Response | None:
     if path.split("?")[0] == "/ws":
         return None                                                # websocket handshake
+    if path.startswith("/crop/"):
+        body = crop_jpeg(crop(path.split("?")[0].removeprefix("/crop/")))
+        return _jpeg(body) if body else Response(404, "Not Found", Headers({"Content-Length": "0"}), b"")
     if path.startswith("/frame/"):
         image = frame(path.split("?")[0].removeprefix("/frame/"))
         if image is None or not Path(image).exists():
@@ -116,8 +164,9 @@ def page_response(path: str, frame: callable = lambda sensor: None) -> Response 
         body = Path(image).read_bytes()
         return Response(200, "OK", Headers({"Content-Type": "image/jpeg", "Content-Length": str(len(body)),
                                             "Cache-Control": "no-store"}), body)
-    if path.split("?")[0] in ("/", "/index.html"):
-        body = (HERE / "index.html").read_bytes()
+    page = {"/": "index.html", "/index.html": "index.html", "/classic": "classic.html"}.get(path.split("?")[0])
+    if page:                                                       # /classic: the previous screen
+        body = (HERE / page).read_bytes()
         return Response(200, "OK", Headers({"Content-Type": "text/html; charset=utf-8",
                                             "Content-Length": str(len(body)),
                                             "Cache-Control": "no-store"}), body)
@@ -154,7 +203,8 @@ async def main_async(runner: Runner, host: str, port: int, site: DemoSite | None
 
     async with serve(handler, host, port,
                      process_request=lambda conn, req: page_response(
-                         req.path, lambda s: runner.pipeline.latest_image.get(s))):
+                         req.path, lambda s: runner.pipeline.latest_image.get(s),
+                         lambda i: runner.pipeline.crops.get(i))):
         print(f"control screen: http://{'localhost' if host in ('0.0.0.0', '127.0.0.1') else host}:{port}/")
         await push()
 

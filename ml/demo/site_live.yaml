@@ -6,6 +6,7 @@ zone: main-front
 stage_obstacle: stage-main          # walkable.obstacles id
 barrier_fence: front-barrier-main   # fences id
 exit_landmarks: [gate-main, gate-faleza]
+show_zones: [main-golden, main-front]   # outlines drawn on the map
 # Base positions and short screen labels of the teams in config/teams.yaml.
 teams:
   medic-2: {at: [240, 318], label: Medic M2}        # by the FOH tower, main-front

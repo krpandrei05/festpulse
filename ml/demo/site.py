@@ -35,6 +35,8 @@ class DemoSite:
         self.stage = [tuple(p) for p in data["stage"]]
         self.barrier = [tuple(p) for p in data["barrier"]]
         self.exits = data["exits"]
+        self.zones = data.get("zones", [])          # outlines, from config/site.yaml only
+        self.landmarks = data.get("landmarks", [])
         self.teams = [{"id": tid, "name": t.get("label", teams[tid].get("name", tid)),
                        "role": teams[tid]["role"], "zones": teams[tid]["zones"],
                        "x": float(t["at"][0]), "y": float(t["at"][1])}
@@ -51,8 +53,21 @@ class DemoSite:
         return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
     def static(self) -> dict:
-        return {"stage": self.stage, "barrier": self.barrier, "exits": self.exits,
+        return {"stage": self.stage, "barrier": self.barrier, "exits": self.exits, "zones": self.zones,
                 "teams": [{k: t[k] for k in ("id", "name", "role", "x", "y")} for t in self.teams]}
+
+    def place(self, x: float, y: float, zone: str) -> str:
+        """The incident's place in words: \"main-front · 12 m in front of Main stage sound tower\",
+        from the nearest landmark within 60 m and its facing (architecture §6.4 item 7)."""
+        best = min(self.landmarks, key=lambda m: math.dist(m["point"], (x, y)), default=None)
+        if best is None or math.dist(best["point"], (x, y)) > 60:
+            return zone
+        dx, dy = x - best["point"][0], y - best["point"][1]
+        bearing = math.degrees(math.atan2(dx, dy)) % 360       # clockwise from north
+        rel = (bearing - best["facing"] + 360) % 360
+        side = ("in front of" if rel < 45 or rel >= 315 else "right of" if rel < 135
+                else "behind" if rel < 225 else "left of")
+        return f"{zone} · {round(math.dist(best['point'], (x, y)))} m {side} {best['name']}"
 
     def eta_s(self, a: tuple[float, float], b: tuple[float, float], grid=None, step_m: float = 0.5) -> float:
         n = max(1, int(math.dist(a, b) / step_m))
@@ -102,7 +117,10 @@ def _from_site(site_yaml: Path, data: dict) -> dict:
     return {"stage": obstacles[data["stage_obstacle"]]["polygon"],
             "barrier": fences[data["barrier_fence"]]["points"],
             "exits": [{"id": i, "name": marks[i]["name"], "at": marks[i]["point"]}
-                      for i in data["exit_landmarks"]]}
+                      for i in data["exit_landmarks"]],
+            "zones": [{"id": z["id"], "name": z.get("name", z["id"]), "polygon": z["polygon"]}
+                      for z in site.get("zones", []) if z["id"] in data.get("show_zones", [])],
+            "landmarks": site.get("landmarks", [])}
 
 
 def _density_at(grid, x: float, y: float) -> float:

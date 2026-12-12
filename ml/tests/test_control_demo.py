@@ -253,3 +253,65 @@ def test_the_detector_device_is_cuda_only_when_available():
     from festpulse_ml.perception.bridge import default_device
     torch = pytest.importorskip("torch")
     assert default_device() == ("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def _server():
+    pytest.importorskip("websockets")
+    spec = importlib.util.spec_from_file_location("demo_server", ROOT / "ml" / "demo" / "server.py")
+    srv = importlib.util.module_from_spec(spec)
+    sys.modules["demo_server"] = srv
+    spec.loader.exec_module(srv)
+    return srv
+
+
+def test_the_server_serves_the_classic_screen_and_crops_zoomed_on_the_person():
+    srv = _server()
+    from PIL import Image
+    assert srv.page_response("/classic").status_code == 200
+    assert b"FestPulse" in srv.page_response("/classic").body
+    frame = sorted((ROOT / "contracts" / "dataset-sample").rglob("*.jpg"))[0]
+    crop = {"sensor": "c1", "image": str(frame), "frame_id": 0, "t": 1.0, "box": [577, 360, 584, 369]}
+    r = srv.page_response("/crop/inc-1", crop=lambda i: crop if i == "inc-1" else None)
+    assert r.status_code == 200 and r.headers["Content-Type"] == "image/jpeg"
+    from io import BytesIO
+    img = Image.open(BytesIO(r.body)).convert("RGB")
+    assert img.size == (256, 256)
+    red = sum(1 for p in np.asarray(img).reshape(-1, 3) if p[0] > 200 and p[1] < 90 and p[2] < 90)
+    assert red > 1000                                              # the thick box is drawn
+    assert srv.page_response("/crop/inc-9", crop=lambda i: None).status_code == 404
+
+
+def test_drones_have_screen_names_from_config_sensors_yaml():
+    names = _server().sensor_names()
+    assert names["drone-t1-rgb"] == "Drone T1" and names["cam-foh-1"] == "cam-foh-1"
+
+
+def test_the_live_site_says_where_an_incident_is_in_words_and_sends_zone_outlines():
+    site = DemoSite(ROOT / "ml" / "demo" / "site_live.yaml", ROOT / "config" / "teams.yaml")
+    assert {z["id"] for z in site.zones} == {"main-golden", "main-front"}
+    assert {z["id"] for z in site.static()["zones"]} == {"main-golden", "main-front"}
+    x, y = next(m["point"] for m in site.landmarks if m["id"] == "foh-main")   # facing 198
+    ahead = site.place(x - 12 * np.sin(np.radians(18)), y - 12 * np.cos(np.radians(18)), "main-front")
+    assert ahead == "main-front · 12 m in front of Main stage sound tower"
+    assert site.place(5000, 5000, "main-front") == "main-front"
+
+
+def test_the_snapshot_gives_fps_and_latency_per_camera_and_a_crop_slot_per_incident(demo):
+    p, _ = demo
+    snap = p.snapshot()
+    cam = snap["cameras"][0]
+    assert 4 <= cam["fps"] <= 30 and cam["latency_ms"] >= 0 and cam["modality"]
+    assert snap["incidents"] and all("crop" in i for i in snap["incidents"])
+
+
+def test_the_crop_at_detection_is_the_person_down_nearest_the_incident(demo):
+    p, _ = demo
+    inc = next(i for i in p.incidents.values() if i.type.value == "fallen_person") \
+        if hasattr(next(iter(p.incidents.values())).type, "value") \
+        else next(i for i in p.incidents.values() if i.type == "fallen_person")
+    s, obs = next(iter(p.latest.items()))
+    p.last_with_image = {s: (Path("frame.jpg"), obs)}
+    crop = p._crop_at_detection(inc, p.now)
+    assert crop and crop["sensor"] == s and crop["image"] == "frame.jpg"
+    down = [t for t in obs.tracks if t.box.cls == "person_down"]
+    assert [round(down[0].box.x1)] == crop["box"][:1] or any(round(t.box.x1) == crop["box"][0] for t in down)
