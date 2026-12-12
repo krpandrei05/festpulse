@@ -1,0 +1,283 @@
+"""Run the whole chain in one process: episode -> perception -> analyzers -> central -> terminal.
+
+    # replay an episode from its images (detector + ByteTrack + projection)
+    python ml/scripts/run_pipeline.py contracts/dataset-sample --episode ep-0001
+
+    # replay from the labels' boxes instead of a detector (a perfect detector; every
+    # label frame, not only those with an image: useful for long clips)
+    python ml/scripts/run_pipeline.py <dataset> --episode ep-0007 --source labels
+
+    # live: follow an episode folder while the simulator writes it (§11 layout,
+    # labels.jsonl lines appended, frames/NNNNNN.jpg written before their line)
+    python ml/scripts/run_pipeline.py --live <episode folder> --idle-s 10
+
+Central is Andrei's `services/central` (fp_central), used as a library: AnalyzerHost runs
+the analyzers at 2 Hz on per-sensor SensorWindows, IncidentFlow raises and publishes
+incidents. Nothing goes over MQTT; time is the data's own (episode t), so a replay runs as
+fast as the CPU allows. Every published incident and alert is printed; an audit log is
+written if --audit is given.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import statistics
+import sys
+import time
+from collections import Counter, deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterator
+
+REPO = Path(__file__).resolve().parents[2]
+try:
+    import fp_central  # noqa: F401
+except ImportError:                      # not installed: use the repo's copy, read-only
+    sys.path.insert(0, str(REPO / "services" / "central"))
+
+from fp_central.audit import AuditLog                                     # noqa: E402
+from fp_central.config import Site, Zone, load_procedures, load_teams     # noqa: E402
+from fp_central.flow import IncidentFlow                                  # noqa: E402
+from fp_central.host import AnalyzerHost, load_analyzers                  # noqa: E402
+from fp_contracts.dataset import Episode, LabelLine                       # noqa: E402
+from fp_contracts.ml import Box, FrameObs, SensorWindow                   # noqa: E402
+
+from festpulse_ml.data.synth import SynthDataset                          # noqa: E402
+from festpulse_ml.data.synth_windows import EPOCH0                        # noqa: E402
+from festpulse_ml.perception.bridge import Perception, Tracker, episode_camera  # noqa: E402
+from festpulse_ml.perception.posture import PostureRule                   # noqa: E402
+
+DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1"
+DEFAULT_WEIGHTS = REPO / "ml" / "models" / "fp-person-det" / "0.1.0" / "weights.pt"
+KEEP_S = 15.0                            # longest analyzer window kept per sensor
+STEP_S = 0.5                             # the host calls sensor analyzers at 2 Hz
+
+
+def _v(x) -> str:
+    return getattr(x, "value", x)
+
+
+@dataclass(frozen=True)
+class Step:
+    """One camera frame as the runner sees it."""
+    sensor_id: str
+    line: LabelLine
+    image: Path | None
+
+
+# --- sources ---------------------------------------------------------------------------------
+
+def replay(ds: SynthDataset, episode_id: str, sensors: list[str], source: str) -> Iterator[Step]:
+    """Every camera's frames of one episode, in time order."""
+    steps = []
+    for s in sensors:
+        for line in ds.labels(episode_id, s):
+            if source == "images" and not line.has_image:
+                continue
+            image = ds.image_path(episode_id, s, line.frame_idx) if line.has_image else None
+            steps.append(Step(s, line, image))
+    return iter(sorted(steps, key=lambda st: (st.line.t, st.sensor_id)))
+
+
+def follow(folder: Path, sensors: list[str], source: str, poll_s: float = 0.2,
+           idle_s: float = 10.0) -> Iterator[Step]:
+    """Live: new labels.jsonl lines as the simulator appends them; stops after idle_s quiet."""
+    offsets = {s: 0 for s in sensors}
+    pending = {s: "" for s in sensors}
+    quiet_since = time.monotonic()
+    while time.monotonic() - quiet_since < idle_s:
+        got = False
+        for s in sensors:
+            path = folder / "cams" / s / "labels.jsonl"
+            if not path.exists():
+                continue
+            with path.open(encoding="utf-8") as f:
+                f.seek(offsets[s])
+                chunk = f.read()
+                offsets[s] = f.tell()
+            pending[s] += chunk
+            *lines, pending[s] = pending[s].split("\n")      # keep a half-written last line
+            for raw in filter(None, lines):
+                line = LabelLine.model_validate_json(raw)
+                if source == "images" and not line.has_image:
+                    continue
+                image = folder / "cams" / s / "frames" / f"{line.frame_idx:06d}.jpg"
+                if source == "images":
+                    for _ in range(25):                       # the frame may land just after
+                        if image.exists():
+                            break
+                        time.sleep(0.02)
+                    if not image.exists():
+                        continue
+                got = True
+                yield Step(s, line, image if image.exists() else None)
+        if got:
+            quiet_since = time.monotonic()
+        else:
+            time.sleep(poll_s)
+
+
+# --- the chain -------------------------------------------------------------------------------
+
+def label_detector(conf: float = 0.9) -> Callable:
+    """Detector stand-in: the label boxes of the frame, as upright persons (posture is
+    decided by the bridge's box-shape rule, as for a real detector)."""
+    def detect(step: Step) -> list[Box]:
+        return [Box(*p.bbox, conf=conf, cls="person") for p in step.line.people]
+    return detect
+
+
+def image_detector(weights: Path, imgsz: int) -> Callable:
+    from festpulse_ml.perception.bridge import UltralyticsDetector
+    det = UltralyticsDetector(str(weights), imgsz=imgsz)
+    return lambda step: det(str(step.image))
+
+
+class Pipeline:
+    """Perception per sensor, then central's host and flow, driven by data time."""
+
+    def __init__(self, episode: Episode, detectors: dict[str, Callable], analyzers: str,
+                 audit: Path | None = None, posture: PostureRule | None = None,
+                 echo: Callable[[str], None] = print):
+        self.episode, self.echo = episode, echo
+        self.cams = {c.sensor_id: c for c in episode.cameras}
+        counter = itertools.count(1)
+        new_id = lambda prefix: f"{prefix}-{next(counter)}"            # noqa: E731
+        self.host = AnalyzerHost(load_analyzers(analyzers), new_id)
+        zone = episode.zone
+        self.flow = IncidentFlow(Site({zone: Zone(zone)}), load_teams(REPO / "config" / "teams.yaml"),
+                                 load_procedures(REPO / "config" / "procedures.yaml"), new_id)
+        self.audit = AuditLog(audit) if audit else None
+        self.perception: dict[str, Perception] = {}
+        for s, det in detectors.items():
+            self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
+                                            tracker=Tracker())
+        self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}
+        self.next_tick: float | None = None
+        self.incidents: dict[str, object] = {}
+        self.alerts: list = []
+        self.candidates: Counter = Counter()
+        self.perception_ms: list[float] = []
+
+    def feed(self, step: Step) -> None:
+        ts = EPOCH0 + step.line.t
+        while self.next_tick is not None and ts > self.next_tick:   # catch up on 2 Hz ticks
+            self._tick(self.next_tick)
+            self.next_tick += STEP_S
+        start = time.perf_counter()
+        cam = episode_camera(self.cams[step.sensor_id], step.line.pose)
+        obs = self.perception[step.sensor_id].observe(step, ts, step.line.frame_idx, cam)
+        self.perception_ms.append((time.perf_counter() - start) * 1000)
+        q = self.frames[step.sensor_id]
+        q.append(obs)
+        while q and ts - q[0].ts > KEEP_S:
+            q.popleft()
+        if self.next_tick is None:
+            self.next_tick = ts
+
+    def finish(self) -> None:
+        if self.next_tick is not None:
+            self._tick(self.next_tick)
+
+    def _windows(self, now: float) -> list[SensorWindow]:
+        out = []
+        for s, q in self.frames.items():
+            frames = [f for f in q if f.ts <= now + 1e-6]
+            if frames:
+                cam = self.cams[s]
+                out.append(SensorWindow(s, self.episode.zone, cam.modality, cam.height_m,
+                                        (cam.width, cam.height), frames))
+        return out
+
+    def _tick(self, now: float) -> None:
+        now_ms = round(now * 1000)
+        for c in self.host.run(now_ms, windows=self._windows(now)):
+            self.candidates[(c.analyzer, c.type)] += 1
+            self._show(self.flow.candidate(c, now_ms), now)
+        self._show(self.flow.tick(now_ms), now)
+
+    def _show(self, out, now: float) -> None:
+        t = now - EPOCH0
+        for inc in out.incidents:
+            new = inc.incident_id not in self.incidents
+            self.incidents[inc.incident_id] = inc
+            g = inc.location.ground
+            self.echo(f"[t={t:6.1f}s] {'NEW    ' if new else 'UPDATE '} {inc.incident_id} {_v(inc.type)} "
+                      f"level={inc.level} state={inc.state} raised_by={inc.raised_by} "
+                      f"at ({g[0]:.1f}, {g[1]:.1f}) ±{inc.location.sigma_m:.1f} m, "
+                      f"sources={[s.sensor_id for s in inc.sources]}")
+        for a in out.alerts:
+            self.alerts.append(a)
+            self.echo(f"[t={t:6.1f}s] ALERT   {a.kind} -> {a.role} ({a.zone}): {a.title} [{a.level}]")
+        for entry in out.audit:
+            if self.audit:
+                self.audit.append(entry)
+
+
+def run(steps: Iterator[Step], pipeline: Pipeline) -> Pipeline:
+    for step in steps:
+        pipeline.feed(step)
+    pipeline.finish()
+    return pipeline
+
+
+def summary(p: Pipeline, n_steps: int) -> str:
+    ms = sorted(p.perception_ms)
+    lines = [f"\n{n_steps} frames; perception {statistics.median(ms):.1f} ms/frame median" if ms
+             else "\nno frames", "candidates: " + (", ".join(f"{a} {t}: {n}" for (a, t), n in
+                                                     sorted(p.candidates.items())) or "none"),
+             f"incidents: {len(p.incidents)}, alerts: {len(p.alerts)}"]
+    for inc in p.incidents.values():
+        lines.append(f"  {inc.incident_id} {_v(inc.type)} {inc.level} {inc.state} at "
+                     f"({inc.location.ground[0]:.1f}, {inc.location.ground[1]:.1f})")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("dataset", nargs="?", help="§11 dataset root (replay)")
+    p.add_argument("--episode", help="episode id (replay)")
+    p.add_argument("--live", type=Path, help="episode folder to follow while it is written")
+    p.add_argument("--idle-s", type=float, default=10.0, help="live: stop after this long without frames")
+    p.add_argument("--source", choices=("images", "labels"), default="images")
+    p.add_argument("--sensors", help="comma-separated; default every camera of the episode")
+    p.add_argument("--analyzers", default=DEFAULT_ANALYZERS)
+    p.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
+    p.add_argument("--imgsz-fixed", type=int, default=640)
+    p.add_argument("--imgsz-drone", type=int, default=1280)
+    p.add_argument("--aspect-min", type=float, default=PostureRule.aspect_min)
+    p.add_argument("--across-min-m", type=float, default=PostureRule.across_min_m)
+    p.add_argument("--along-min-m", type=float, default=PostureRule.along_min_m)
+    p.add_argument("--audit", type=Path, help="write central's audit log here")
+    args = p.parse_args()
+
+    if args.live:
+        episode = Episode.model_validate_json((args.live / "episode.json").read_text(encoding="utf-8"))
+    elif args.dataset and args.episode:
+        ds = SynthDataset(args.dataset)
+        episode = ds.episode(args.episode)
+    else:
+        p.error("give a dataset and --episode, or --live <episode folder>")
+    sensors = args.sensors.split(",") if args.sensors else [c.sensor_id for c in episode.cameras]
+    kinds = {c.sensor_id: c.kind for c in episode.cameras}
+    if args.source == "labels":
+        detectors = {s: label_detector() for s in sensors}
+    else:
+        detectors = {s: image_detector(args.weights, args.imgsz_drone if kinds[s] == "drone"
+                                       else args.imgsz_fixed) for s in sensors}
+    posture = PostureRule(aspect_min=args.aspect_min, across_min_m=args.across_min_m,
+                          along_min_m=args.along_min_m)
+    pipeline = Pipeline(episode, detectors, args.analyzers, args.audit, posture)
+    print(f"episode {episode.episode_id} zone {episode.zone}, sensors {sensors}, source {args.source}, "
+          f"analyzers {args.analyzers}" + (f", following {args.live}" if args.live else ""))
+    steps = (follow(args.live, sensors, args.source, idle_s=args.idle_s) if args.live
+             else replay(ds, args.episode, sensors, args.source))
+    counted = []
+    run((counted.append(1) or s for s in steps), pipeline)
+    print(summary(pipeline, len(counted)))
+
+
+if __name__ == "__main__":
+    main()
