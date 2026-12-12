@@ -4,30 +4,43 @@
 **Înghețat la 19:45:** după ora asta nu mai facem `git pull` și nu mai schimbăm nimic.
 
 ## Pregătire (19:30–19:45, laptopul lui Andrei)
-1. `git pull` în repo. Setup-ul o singură dată: `ml/demo/README.md`, secțiunea „Run it on Andrei's laptop”.
-2. Unity: deschide scena `FestivalSite`. Dacă lipsește: **FestPulse > Build Site**.
-3. Proiectorul pe ecran duplicat; volumul laptopului pornit.
+1. `git pull origin main` în repo. Nu face `git switch main` cât e Unity deschis. Setup-ul o singură dată: `ml/demo/README.md`, secțiunea „Run it on Andrei's laptop”.
+2. Unity: după pull, rulează **FestPulse > Build Site**, apoi deschide scena `FestivalSite` (scena nu e în git).
+3. Unity trebuie să ruleze pe placa RTX (Windows: Settings > Display > Graphics > `Unity.exe` > High performance).
+4. Proiectorul pe ecran duplicat; volumul laptopului pornit.
 
 ## Pornire (în ordinea asta)
-1. Unity: apasă **Play**. Unity scrie episodul live în `sim/Recordings/live/episodes/ep-live` (camerele `cam-foh-1` și `drone-t1-rgb`).
+1. Unity: apasă **Play**. Unity scrie episodul live în `sim/Recordings/live/episodes/ep-live` (camerele `drone-t1-rgb` și `drone-t2-rgb`).
 2. După ce există `ep-live\episode.json`, într-un terminal PowerShell, din rădăcina repo-ului:
    ```powershell
-   ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --audit $env:TEMP\fp-audit.jsonl
+   ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --site sim/demo/site_festival.yaml --audit $env:TEMP\fp-audit.jsonl
    ```
+   `--site` e obligatoriu: fără el nu apare ambulanța pe ecran. La fiecare Play nou, repornește serverul.
 3. Browser: **http://localhost:8765/** (tema verde e implicită), apoi **F11** pentru ecran complet.
 4. Click pe **Enable sound** (fără click, browserul nu dă sunet).
+
+## Taste în Unity (întâi click în fereastra Game)
+| Tastă | Ce face |
+|---|---|
+| **M** | pornește / oprește moshpit-ul |
+| **F** | omul cade; ambulanța pleacă singură după 6 s și ajunge în ~35 s |
+| **G** | trimite ambulanța manual |
+| **B** | bătaie: **NU o apăsa în demo**, nu e detectată |
 
 ## Scenariul și ce spunem
 | Moment | Ce facem | Ce spunem |
 |---|---|---|
-| Start | arătăm harta și camera | „Asta e ecranul operatorului: oamenii văzuți de camere, pe harta festivalului, în timp real.” |
-| Căderea | în Unity apăsăm **F**: o persoană cade și rămâne jos | „Cineva cade în mulțime. Nimeni nu apasă nimic: sistemul îl vede căzut și așteaptă câteva secunde, ca să nu alarmeze degeaba.” |
-| Alerta | apar bannerul roșu și sunetul; incidentul e un cerc chihlimbar | „Alertă critică: persoană căzută, cu locul ei pe hartă.” (Echipa propusă apare doar în scenariul sintetic.) |
-| Confirmare | **Confirm** pe card | „Decizia e a omului. Abia după confirmare echipa primește alerta.” Cercul devine inel roșu. |
-| Închidere | **Resolve** | „Echipa a ajuns, incidentul se închide; totul rămâne în jurnalul de audit.” |
-| Pit și bătaie | trecem pe scenariul sintetic (Planul B, de mai jos) | „Mai departe, un moshpit normal, care NU dă alarmă, și apoi o bătaie.” |
+| Start | arătăm harta, camera și, în Unity, dronele care patrulează | „Asta e ecranul operatorului: oamenii văzuți de drone, pe harta festivalului, în timp real.” |
+| Moshpit | **M**; în 10–20 s apare cercul cu „Normal pit”, fără alarmă | „Un moshpit normal nu e un incident.” |
+| Stop pit | după cel mult 30 s, **M** din nou | |
+| Căderea | **F**: o persoană cade și rămâne jos | „Cineva cade în mulțime. Nimeni nu apasă nimic: sistemul îl vede căzut.” |
+| Alerta | în ~5 s: banner roșu, sunet, cerc chihlimbar, „Ambulance (main gate) · 35 s” | „Alertă critică: persoană căzută, cu locul ei pe hartă, echipa propusă și timpul estimat.” |
+| Confirmare | **Confirm** pe card | „Decizia e a omului.” Cercul devine inel roșu. |
+| Ambulanța | se vede în Unity și în camera dronei | |
+| Închidere | **Resolve**, după ce ajunge ambulanța | „Echipa a ajuns, incidentul se închide; totul rămâne în jurnalul de audit.” |
+| Bătaie | trecem pe scenariul sintetic (Planul B, de mai jos) | „Mai departe, o bătaie.” |
 
-## PLANUL B (și pentru pit și bătaie)
+## PLANUL B (și pentru bătaie)
 Pe oricare laptop, cu Unity oprit:
 ```powershell
 ml\.venv\Scripts\python ml/demo/server.py --demo --loop
@@ -40,7 +53,8 @@ Deschidem tot **http://localhost:8765/** și dăm click pe **Enable sound**. Apa
 - **0:55:** cineva cade în pit; „pit · incident” la ~0:58, persoana căzută la ~1:01.
 
 ## Ce știm (nu ne prindem în ele)
-- În modul live harta arată oamenii și incidentele, fără scenă și echipe; acestea apar doar în `--demo`.
-- Detectorul vede căderea de sus, din drona `drone-t1-rgb`, nu din camera fixă.
-- Moshpit-ul și bătaia din Unity intră în demo doar dacă sunt stabile la 19:45 (#17); altfel le arătăm în scenariul sintetic.
+- Detecția vine de la drona care stă pe loc (`drone-t1-rgb`). Dronele care patrulează sunt vizuale: camera în mișcare dădea bătăi false, deci nu spunem că ele detectează.
+- Ambulanța din Unity e o animație scriptată: pleacă singură, nu la **Confirm**. Nu spunem că sistemul o trimite.
+- Pit-ul se vede intermitent; îl arătăm în prima jumătate de minut după **M**.
+- Bătaia din Unity nu intră în demo; o arătăm în scenariul sintetic.
 - Cifrele pentru slide-uri: `docs/pitch-numbers.md`.
