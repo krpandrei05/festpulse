@@ -306,6 +306,11 @@ namespace FestPulse.Sim.EditorTools
                        p => gates.Any(g => Vector2.Distance(p, V(g.Point)) < 9f));
             b.Emit(world, "PerimeterFence", true);
 
+            // The main stage barrier is built with its pit; the other stages' come from site.yaml.
+            foreach (var fence in _site.Fences.Where(f => f.Kind == "barrier" && f.Id != "front-barrier-main"))
+                for (int i = 0; i + 1 < fence.Points.Count; i++) Barrier(b, V(fence.Points[i]), V(fence.Points[i + 1]));
+            b.Emit(world, "StageBarriers", true);
+
             foreach (var gate in gates)
             {
                 var turn = Quaternion.Euler(0, (float)gate.Facing, 0);

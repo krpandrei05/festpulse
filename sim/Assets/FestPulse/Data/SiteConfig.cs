@@ -57,8 +57,8 @@ namespace FestPulse.Sim.Data
     public sealed class Fence
     {
         public string Id { get; set; }
-        public string Kind { get; set; }          // perimeter | barrier
-        public List<double[]> Line { get; set; }  // open polyline
+        public string Kind { get; set; }            // perimeter | barrier
+        public List<double[]> Points { get; set; }  // polyline; a closed fence repeats its first point
     }
 
     public sealed class Walkable
@@ -161,9 +161,9 @@ namespace FestPulse.Sim.Data
 
             foreach (var fence in Fences)
             {
-                if (fence.Line == null || fence.Line.Count < 2 || fence.Line.Any(p => p.Length != 2))
+                if (fence.Points == null || fence.Points.Count < 2 || fence.Points.Any(p => p.Length != 2))
                     yield return $"{fence.Id}: a fence line needs at least 2 points";
-                else if (!fence.Line.All(p => InBounds(p[0], p[1])))
+                else if (!fence.Points.All(p => InBounds(p[0], p[1])))
                     yield return $"{fence.Id}: fence point outside bounds";
             }
 

@@ -24,4 +24,4 @@ walkable:
 landmarks:
   - {id: gate, name: Gate, point: [0, 50], facing: 90}
 fences:
-  - {id: pit-barrier, kind: barrier, line: [[10, 9]]}
+  - {id: pit-barrier, kind: barrier, points: [[10, 9]]}

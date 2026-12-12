@@ -124,6 +124,7 @@ The static layer is known before the event from the site plan (DD §7). One sour
   - `zones`: id, name, polygon, `adjacent` zone ids, `stage` (if it is a stage front), `owner_node`
   - `restricted_areas`: id, zone, polygon (backstage, drone bases, FOH tower base): input to the intrusion rule
   - `walkable`: obstacles as polygons (fences, buildings) for team routing
+  - `fences`: id, kind (`perimeter` | `barrier`), `points` as a polyline in the site frame (a closed fence repeats its first point): the outer fence and the barrier in front of each stage, drawn by the control screen
   - `landmarks`: id, name, point, `facing` heading in degrees (the direction "right" and "left" are measured from, normally toward the nearest stage)
   - `stages`: id, name, position, `front_zones`
   - `flight`: `volume` (polygon + `alt_min_m`, `alt_max_m`), `bases` (id, point, pads), `tether_points`, `patrol_routes` (closed polylines), `sector_plans` (for k = 1…N active patrol drones, which routes each flies), `standby_points` (per stage, pre-approved by the pilot)

@@ -93,7 +93,7 @@ class _SensorFile(_Frozen):
 class Fence(_Frozen):
     id: str
     kind: str  # perimeter | barrier
-    line: list[Point]  # open polyline
+    points: list[Point]  # polyline; a closed fence repeats its first point
 
 
 class Site(_Frozen):
@@ -185,9 +185,9 @@ def _problems(site: Site):
             yield f"{item.id}: polygon point outside bounds"
 
     for fence in site.fences:
-        if len(fence.line) < 2:
+        if len(fence.points) < 2:
             yield f"{fence.id}: a fence line needs at least 2 points"
-        if not all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in fence.line):
+        if not all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in fence.points):
             yield f"{fence.id}: fence point outside bounds"
 
     zones = {z.id: z for z in site.zones}
