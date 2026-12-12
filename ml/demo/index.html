@@ -21,6 +21,7 @@
     --edge: rgba(182, 255, 59, .45); --title-from: #b98cff; --bar-to: #b6ff3b;
     --critical: #ff3b30; --attention: #ffb020; --ok: #3ee8c0; --ok-bg: #0b3330;
     --info: #4aa8ff; --person: #f4efff; --stage: #9b5cff; --team: #4aa8ff;
+    --dens-lo: #c8b6ff; --dens-hi: #ff4fd8;   /* density heat map: lavender, pink-magenta (not status) */
     --glow: 0 0 0 1px rgba(var(--glow-rgb), .16), 0 0 26px rgba(var(--glow-rgb), .14);
   }
   :root[data-theme="magenta"] {
@@ -131,10 +132,11 @@
       <span><span class="dot" style="background:var(--person)"></span>person</span>
       <span><span class="dot" style="background:var(--critical)"></span>person down</span>
       <span><span class="dot" style="background:transparent;border:2px solid var(--attention)"></span>detected</span>
-      <span><span class="dot" style="background:var(--critical)"></span>confirmed</span>
+      <span><span class="dot" style="background:transparent;border:3px solid var(--critical)"></span>confirmed</span>
       <span><span class="dot" style="background:var(--team);border-radius:2px"></span>team</span>
       <span><span class="dot" style="background:var(--ok);border-radius:2px"></span>exit</span>
-      <span><span class="dot" style="background:var(--attention);opacity:.6;border-radius:2px"></span>density ≥ 2/m²</span>
+      <span><span class="dot" style="background:var(--dens-lo);opacity:.7"></span>density 2–5/m²</span>
+      <span><span class="dot" style="background:var(--dens-hi)"></span>≥ 5/m²</span>
       <span>grid 5 m · north up</span>
     </div>
   </section>
@@ -183,7 +185,10 @@ function connect() {
   };
 }
 function setConn(on) { const c = document.getElementById("conn");
-  c.textContent = on ? "live" : "offline"; c.className = "pill " + (on ? "on" : "off"); }
+  c.textContent = on ? "live" : "offline"; c.className = "pill " + (on ? "on" : "off"); showConn(); }
+// in a simulation the "live" badge would mislead: only "offline" is shown there
+function showConn() { const c = document.getElementById("conn");
+  c.style.display = state && state.simulation && c.classList.contains("on") ? "none" : ""; }
 function send(cmd, id) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ cmd, incident_id: id })); }
 function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.style.display = "block";
   clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2500); }
@@ -217,7 +222,7 @@ function showBanner(alert, inc) {
 function render() {
   const s = state;
   document.getElementById("clock").textContent = s.clock || "--:--:--";
-  document.getElementById("sim").style.display = s.simulation ? "inline-block" : "none";
+  document.getElementById("sim").style.display = s.simulation ? "inline-block" : "none"; showConn();
   document.getElementById("where").textContent = `${s.zone} · ${s.episode}`;
   document.getElementById("perf").textContent = s.perf && s.perf.perception_ms_p50 != null && !s.simulation
     ? `perception ${s.perf.perception_ms_p50} ms/frame` : "";
@@ -309,90 +314,126 @@ function renderCamera(cams, simulation) {
 }
 
 // --- map ----------------------------------------------------------------------------------
-function grow(x, y, pad = 3) {
-  if (!bounds) bounds = { x0: x - pad, x1: x + pad, y0: y - pad, y1: y + pad };
-  bounds.x0 = Math.min(bounds.x0, x - pad); bounds.x1 = Math.max(bounds.x1, x + pad);
-  bounds.y0 = Math.min(bounds.y0, y - pad); bounds.y1 = Math.max(bounds.y1, y + pad);
+// The view follows the people and the stage (with a margin), easing between pushes.
+function targetBounds(s) {
+  const xs = [], ys = [], add = (x, y) => { xs.push(x); ys.push(y); };
+  s.people.forEach(p => add(p.x, p.y));
+  if (s.site) s.site.stage.forEach(([x, y]) => add(x, y));
+  s.incidents.filter(i => !CLOSED.includes(i.state)).forEach(i => add(i.x, i.y));
+  s.moshpits.forEach(m => { add(m.x - m.r, m.y - m.r); add(m.x + m.r, m.y + m.r); });
+  if (!xs.length) return null;
+  const M = 6;                                                                         // metres of margin
+  return { x0: Math.min(...xs) - M, x1: Math.max(...xs) + M, y0: Math.min(...ys) - M, y1: Math.max(...ys) + M };
+}
+// Labels on a dark plate, moved up or down when they would touch another label or marker.
+function drawLabels(g, labels, taken, W, H) {
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const L of labels) {
+    const w = g.measureText(L.text).width + 12, h = 22;
+    const x = Math.max(2, Math.min(W - w - 2, L.align === "left" ? L.x : L.x - w / 2));
+    let box = null;
+    for (const dy of [0, 22, -22, 44, -44, 66, -66, 88, -88]) {
+      const b = { x, y: Math.max(2, Math.min(H - h - 2, L.y - h / 2 + dy)), w, h };
+      if (!taken.some(t => hit(t, b))) { box = b; break; }
+    }
+    box = box || { x, y: Math.max(2, Math.min(H - h - 2, L.y - h / 2)), w, h };
+    taken.push(box);
+    g.fillStyle = "rgba(12, 6, 20, .80)";
+    g.beginPath(); g.roundRect(box.x, box.y, box.w, box.h, 6); g.fill();
+    g.fillStyle = L.color; g.textAlign = "left"; g.fillText(L.text, box.x + 6, box.y + 16);
+  }
 }
 function drawMap(s) {
   const c = document.getElementById("map"), dpr = window.devicePixelRatio || 1;
   const W = c.clientWidth, H = c.clientHeight;
   if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
   const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const site = s.site;
-  if (site) {
-    site.stage.forEach(([x, y]) => grow(x, y, 2)); site.barrier.forEach(([x, y]) => grow(x, y, 2));
-    site.exits.forEach(e => grow(e.at[0], e.at[1], 3)); site.teams.forEach(t => grow(t.x, t.y, 3));
-  }
-  s.people.forEach(p => grow(p.x, p.y)); s.incidents.forEach(i => grow(i.x, i.y));
-  s.moshpits.forEach(m => grow(m.x, m.y, m.r + 2));
+  const site = s.site, t = targetBounds(s);
+  if (t && !bounds) bounds = t;
+  else if (t) for (const key of ["x0", "x1", "y0", "y1"]) bounds[key] += (t[key] - bounds[key]) * 0.15;
   if (!bounds) return;
   const k = Math.min(W / (bounds.x1 - bounds.x0), H / (bounds.y1 - bounds.y0));
   const ox = (W - k * (bounds.x1 - bounds.x0)) / 2, oy = (H - k * (bounds.y1 - bounds.y0)) / 2;
   const X = x => ox + k * (x - bounds.x0), Y = y => H - oy - k * (y - bounds.y0);   // north up
+  const lg = document.getElementById("legend").getBoundingClientRect(), cr = c.getBoundingClientRect();
+  const legend = { x: lg.left - cr.left - 4, y: lg.top - cr.top - 4, w: lg.width + 8, h: lg.height + 8 };
+  const inX = v => Math.max(16, Math.min(W - 16, v)), inY = v => Math.max(16, Math.min(legend.y - 34, v));
+  const labels = [], taken = [legend];                            // nothing goes under the legend
   g.strokeStyle = css("--grid"); g.lineWidth = 1;                                         // 5 m grid
-  for (let x = Math.ceil(bounds.x0 / 5) * 5; x <= bounds.x1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
-  for (let y = Math.ceil(bounds.y0 / 5) * 5; y <= bounds.y1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
-  for (const d of s.density || []) {                                                  // people/m², 3x3 smoothed
+  const gx0 = bounds.x0 - ox / k, gx1 = bounds.x1 + ox / k, gy0 = bounds.y0 - oy / k, gy1 = bounds.y1 + oy / k;
+  for (let x = Math.ceil(gx0 / 5) * 5; x <= gx1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
+  for (let y = Math.ceil(gy0 / 5) * 5; y <= gy1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
+  // density heat map (people/m², 3x3 smoothed): soft blobs, not status colours
+  const lo = css("--dens-lo"), hi = css("--dens-hi");
+  for (const d of s.density || []) {
     if (d.d < 2) continue;
-    g.fillStyle = d.d >= 4 ? css("--critical") + "88" : css("--attention") + "66";
-    g.fillRect(X(d.x), Y(d.y + d.size), k * d.size, k * d.size);
+    const cx = X(d.x + d.size / 2), cy = Y(d.y + d.size / 2), R = k * d.size * 1.15;
+    const col = d.d >= 5 ? hi : lo, a = d.d >= 5 ? 0.66 : 0.30 + 0.25 * Math.min(1, (d.d - 2) / 3);
+    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+    grad.addColorStop(0, col + Math.round(a * 255).toString(16).padStart(2, "0")); grad.addColorStop(1, col + "00");
+    g.fillStyle = grad; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   }
   g.font = "700 14px Inter, \"Segoe UI\", system-ui, sans-serif";
   if (site) {
     g.beginPath(); site.stage.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
     g.fillStyle = css("--stage") + "55"; g.fill(); g.strokeStyle = css("--stage"); g.lineWidth = 2; g.stroke();
     const sc = site.stage.reduce((a, [x, y]) => [a[0] + x / site.stage.length, a[1] + y / site.stage.length], [0, 0]);
-    g.fillStyle = "#e3d2ff"; g.textAlign = "center"; g.fillText("MAIN STAGE", X(sc[0]), Y(sc[1]) + 4);
+    labels.push({ text: "MAIN STAGE", x: X(sc[0]), y: Y(sc[1]), color: "#e3d2ff" });
     g.beginPath(); site.barrier.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
     g.strokeStyle = "#c9bde6"; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
     const end = site.barrier[site.barrier.length - 1];
-    g.fillStyle = "#c9bde6"; g.textAlign = "left"; g.fillText("barrier", X(end[0]) + 6, Y(end[1]) + 4);
-    for (const e of site.exits) {
-      g.fillStyle = css("--ok"); g.fillRect(X(e.at[0]) - 8, Y(e.at[1]) - 8, 16, 16);
-      g.textAlign = "center"; g.fillText(e.name, X(e.at[0]), Y(e.at[1]) + 22);
+    labels.push({ text: "barrier", x: X(end[0]) + 6, y: Y(end[1]), color: "#c9bde6", align: "left" });
+    for (const e of site.exits) {                                   // off-view markers sit on the edge
+      const ex = inX(X(e.at[0])), ey = inY(Y(e.at[1]));
+      g.fillStyle = css("--ok"); g.fillRect(ex - 8, ey - 8, 16, 16);
+      taken.push({ x: ex - 9, y: ey - 9, w: 18, h: 18 });
+      labels.push({ text: e.name, x: ex, y: ey + 22, color: css("--ok") });
     }
   }
   for (const m of s.moshpits) {                                                         // outline only
     g.beginPath(); g.arc(X(m.x), Y(m.y), k * m.r, 0, 2 * Math.PI);
-    g.strokeStyle = m.state === "incident" ? css("--critical") : css("--ok");
-    g.lineWidth = 2; g.setLineDash([8, 5]); g.stroke(); g.setLineDash([]);
-    g.fillStyle = g.strokeStyle; g.textAlign = "center";
-    g.fillText(m.state === "incident" ? "pit · incident" : "pit", X(m.x), Y(m.y) + k * m.r + 14);
+    const col = m.state === "incident" ? css("--critical") : css("--ok");
+    g.strokeStyle = col; g.lineWidth = m.state === "incident" ? 3 : 2; g.setLineDash([8, 5]); g.stroke(); g.setLineDash([]);
+    labels.push({ text: m.state === "incident" ? "pit · incident" : "pit", x: X(m.x), y: Y(m.y) + k * m.r + 16, color: col });
   }
   for (const p of s.people) {
     g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 6 : 2.8, 0, 2 * Math.PI);
     g.fillStyle = p.down ? css("--critical") : css("--person"); g.fill();
+    if (p.down) { g.strokeStyle = "#ffffff"; g.lineWidth = 1.5; g.stroke(); }     // stands out inside a red ring
   }
   const open = s.incidents.filter(i => !CLOSED.includes(i.state));
+  const teamAt = {};
+  if (site) for (const tm of site.teams) teamAt[tm.name] = [inX(X(tm.x)), inY(Y(tm.y))];
   for (const i of open) {                                                               // team -> incident
     const r = i.responder; if (!r) continue;
     const [[ax, ay], [bx, by]] = r.path;
-    g.beginPath(); g.moveTo(X(ax), Y(ay)); g.lineTo(X(bx), Y(by));
-    g.strokeStyle = css("--team"); g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
-    const mx = X(ax) + (X(bx) - X(ax)) * 0.35, my = Y(ay) + (Y(by) - Y(ay)) * 0.35, label = fmtEta(r.eta_s);
-    g.textAlign = "center"; const w = g.measureText(label).width + 10;
-    g.fillStyle = "rgba(12,6,20,.88)"; g.fillRect(mx - w / 2, my - 11, w, 20);
-    g.fillStyle = css("--team"); g.fillText(label, mx, my + 3);
+    const [sx, sy] = teamAt[r.name] || [X(ax), Y(ay)];
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(X(bx), Y(by));
+    g.strokeStyle = css("--team"); g.globalAlpha = 0.5; g.lineWidth = 1.25; g.setLineDash([4, 5]); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1;
+    labels.push({ text: fmtEta(r.eta_s), x: sx + (X(bx) - sx) * 0.35, y: sy + (Y(by) - sy) * 0.35, color: css("--team") });
   }
-  if (site) for (const t of site.teams) {
-    g.fillStyle = css("--team"); g.fillRect(X(t.x) - 8, Y(t.y) - 8, 16, 16);
-    g.fillStyle = "#0c0614"; g.textAlign = "center";
-    g.fillText(t.role[0].toUpperCase(), X(t.x), Y(t.y) + 4);
-    g.fillStyle = css("--team"); g.fillText(t.name, X(t.x), Y(t.y) - 11);
+  if (site) for (const tm of site.teams) {
+    const [tx, ty] = teamAt[tm.name];
+    g.fillStyle = css("--team"); g.fillRect(tx - 8, ty - 8, 16, 16);
+    g.fillStyle = "#0c0614"; g.textAlign = "center"; g.fillText(tm.role[0].toUpperCase(), tx, ty + 5);
+    taken.push({ x: tx - 9, y: ty - 9, w: 18, h: 18 });
+    labels.push({ text: tm.name, x: tx, y: ty - 20, color: css("--team") });
   }
-  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180), incLabels = [];
   for (const i of open) {
-    const R = Math.max(12, k * Math.max(i.sigma, 1.2));
+    const R = Math.max(14, k * Math.max(i.sigma, 1.2));
     g.beginPath(); g.arc(X(i.x), Y(i.y), R + (i.state === "detected" ? 5 * pulse : 0), 0, 2 * Math.PI);
     if (i.state === "detected") {                                                        // amber, pulsing outline
       g.strokeStyle = css("--attention"); g.globalAlpha = 0.55 + 0.45 * pulse; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1;
-    } else {                                                                              // confirmed: solid red
-      g.fillStyle = css("--critical") + "cc"; g.fill(); g.strokeStyle = css("--critical"); g.lineWidth = 2; g.stroke();
+    } else {                                                                              // confirmed: thick red ring
+      g.fillStyle = css("--critical") + "22"; g.fill(); g.strokeStyle = css("--critical"); g.lineWidth = 6; g.stroke();
     }
-    g.fillStyle = i.state === "detected" ? css("--attention") : css("--critical"); g.textAlign = "left";
-    g.fillText(`${TYPE[i.type] || i.type} · ${i.state}`, X(i.x) + R + 8, Y(i.y) + 4);
+    taken.push({ x: X(i.x) - R, y: Y(i.y) - R, w: 2 * R, h: 2 * R });
+    incLabels.push({ text: `${TYPE[i.type] || i.type} · ${i.state}`, x: X(i.x) + R + 10, y: Y(i.y),
+                     color: i.state === "detected" ? css("--attention") : css("--critical"), align: "left" });
   }
+  drawLabels(g, [...incLabels, ...labels], taken, W, H);       // incidents first: they keep their place
 }
 window.addEventListener("resize", () => state && drawMap(state));
 setInterval(() => state && drawMap(state), 100);        // pulse animation between pushes
