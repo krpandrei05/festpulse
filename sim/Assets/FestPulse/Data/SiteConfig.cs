@@ -82,6 +82,28 @@ namespace FestPulse.Sim.Data
         public double Facing { get; set; }
     }
 
+    public sealed class PatrolStop
+    {
+        public double[] Position { get; set; }  // site frame [x, y, z]
+        public double HeadingDeg { get; set; }
+        public double PitchDeg { get; set; }
+    }
+
+    public sealed class PatrolRoute
+    {
+        public string Id { get; set; }
+        public string Drone { get; set; }
+        public string Zone { get; set; }
+        public double DwellS { get; set; }
+        public List<PatrolStop> Stops { get; set; }
+    }
+
+    /// <summary>The part of `flight` the simulator flies; the services also read the rest.</summary>
+    public sealed class Flight
+    {
+        public List<PatrolRoute> PatrolRoutes { get; set; } = new List<PatrolRoute>();
+    }
+
     /// <summary>
     /// config/site.yaml (docs/architecture.md sections 4 and 5), the C# twin of
     /// contracts/python/fp_contracts/site.py; both are tested against contracts/examples/site/.
@@ -98,6 +120,7 @@ namespace FestPulse.Sim.Data
         public List<Fence> Fences { get; set; } = new List<Fence>();
         public Walkable Walkable { get; set; } = new Walkable();
         public List<Landmark> Landmarks { get; set; } = new List<Landmark>();
+        public Flight Flight { get; set; } = new Flight();
 
         public static SiteConfig Load(string path)
         {
@@ -165,6 +188,14 @@ namespace FestPulse.Sim.Data
                     yield return $"{fence.Id}: a fence line needs at least 2 points";
                 else if (!fence.Points.All(p => InBounds(p[0], p[1])))
                     yield return $"{fence.Id}: fence point outside bounds";
+            }
+
+            foreach (var route in Flight.PatrolRoutes)
+            {
+                if (route.Drone == null || route.DwellS <= 0 || route.Stops == null || route.Stops.Count == 0)
+                    yield return $"{route.Id}: a patrol route needs a drone, dwell_s and stops";
+                else if (!route.Stops.All(s => s.Position?.Length == 3 && InBounds(s.Position[0], s.Position[1])))
+                    yield return $"{route.Id}: a stop needs a position [x, y, z] inside bounds";
             }
 
             var zones = new Dictionary<string, SiteZone>();

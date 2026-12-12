@@ -557,35 +557,58 @@ namespace FestPulse.Sim.EditorTools
         }
 
         /// <summary>
-        /// The drones over the main stage. drone-t1 hovers at its camera (built in Cameras) and only
-        /// gets a body; drone-t2 patrols over the back of the crowd with a camera looking toward the
-        /// stage; two more fly higher, for show. All stay above drone-t1's view and block no rays.
+        /// The drones over the main stage. drone-t1 and the counting drones hover at their cameras
+        /// (built in Cameras) and only get bodies; the patrol drones tour the stops of `flight` with
+        /// their cameras; drone-t2 patrols over the back of the crowd with a camera looking toward the
+        /// stage. None blocks a ray.
         /// </summary>
         static void Drones(Transform stage, List<SensorConfig> sensors)
         {
             var root = new GameObject("Drones").transform;
             var facingStage = stage.rotation * Quaternion.Euler(0, 180, 0);
 
-            var hover = sensors.First(s => s.Id == "drone-t1-rgb").Mount;
-            var at = SiteFrame.ToUnity(hover.Position[0], hover.Position[1], hover.Position[2]);
-            Drone(root, "drone-t1", at, Quaternion.Euler(0, (float)hover.HeadingDeg, 0));
+            foreach (var tethered in sensors.Where(s => s.Kind == "tethered" && s.Mount != null))
+            {
+                var m = tethered.Mount;
+                Drone(root, tethered.Drone, SiteFrame.ToUnity(m.Position[0], m.Position[1], m.Position[2]),
+                      Quaternion.Euler(0, (float)m.HeadingDeg, 0));
+            }
+            foreach (var route in _site.Flight.PatrolRoutes) Tour(root, route, sensors.First(s => s.Drone == route.Drone));
 
             var sensor = sensors.First(s => s.Id == "drone-t2-rgb");
             var patrol = Drone(root, "drone-t2", stage.TransformPoint(0, 16, 58), facingStage);
             Loop(patrol, stage, new Vector2(20, 6), 2f, 0.6f);
-            var camera = new GameObject(sensor.Id).AddComponent<Camera>();
-            camera.gameObject.AddComponent<HDAdditionalCameraData>().volumeLayerMask = 1 | (1 << InfraredLayer);
-            camera.transform.SetParent(patrol.transform, false);
-            camera.transform.localRotation = Quaternion.Euler(PatrolPitchDeg, 0, 0);
-            camera.fieldOfView = (float)sensor.VfovDeg;
-            camera.farClipPlane = 1500f;
-            camera.enabled = false;  // the recorder turns it on
-
-            Loop(Drone(root, "drone-t3", stage.TransformPoint(0, 19, 40), facingStage), stage, new Vector2(30, 16), 3.5f, 0f);
-            Loop(Drone(root, "drone-t4", stage.TransformPoint(0, 22, 36), facingStage), stage, new Vector2(16, 24), 3f, 0.3f);
+            Carried(patrol, sensor).transform.localRotation = Quaternion.Euler(PatrolPitchDeg, 0, 0);
         }
 
         const float PatrolPitchDeg = 40f;  // below the horizon
+
+        /// <summary>The camera a flying drone carries.</summary>
+        static Camera Carried(DronePatrol drone, SensorConfig sensor)
+        {
+            var camera = new GameObject(sensor.Id).AddComponent<Camera>();
+            camera.gameObject.AddComponent<HDAdditionalCameraData>().volumeLayerMask = 1 | (1 << InfraredLayer);
+            camera.transform.SetParent(drone.transform, false);
+            camera.fieldOfView = (float)sensor.VfovDeg;
+            camera.farClipPlane = 1500f;
+            camera.enabled = false;  // the recorder turns it on
+            return camera;
+        }
+
+        static void Tour(Transform parent, PatrolRoute route, SensorConfig sensor)
+        {
+            var stops = route.Stops.Select(s => new TourStop
+            {
+                Position = SiteFrame.ToUnity(s.Position[0], s.Position[1], s.Position[2]),
+                HeadingDeg = (float)s.HeadingDeg,
+                PitchDeg = (float)s.PitchDeg,
+            }).ToArray();
+            var drone = Drone(parent, route.Drone, stops[0].Position, Quaternion.identity);
+            drone.Stops = stops;
+            drone.DwellSeconds = (float)route.DwellS;
+            drone.Gimbal = Carried(drone, sensor).transform;
+            drone.Aim(0f);
+        }
 
         static void Loop(DronePatrol drone, Transform stage, Vector2 radii, float speed, float phase)
         {
