@@ -1,0 +1,22 @@
+# Model card (docs/architecture.md §12). null = not measured yet; filled from the Kaggle
+# run of notebooks/finetune_visdrone.ipynb (IMGSZ = 640), never estimated.
+# The 1280 run for drone sensors (DD §10.4, provisional) becomes 0.2.0.
+name: fp-person-det
+version: 0.1.0
+kind: detector
+classes: [person]              # VisDrone has no person_down; that class comes with fp-synth (S8)
+imgsz: 640                     # fixed cameras (DD §10.4); also the fallback detector
+params_m: null
+gflops: null                   # at imgsz
+ms_per_frame: {t4_fp32: null}  # median forward pass, batch 1, Kaggle T4; rtx4070_fp16 when A measures it
+trained_on: [visdrone-2019-det]
+base: yolo11n.pt
+metrics:
+  val_map50: null              # AP50, person, VisDrone2019-DET val, at imgsz, our G0 code
+  val_map50_1280: null         # same weights evaluated at 1280
+  rule_twin: null
+weights:
+  file: weights.pt             # git-ignored; scripts/fetch_weights.py downloads it
+  release: fp-person-det-0.1.0 # GitHub release tag in krpandrei05/festpulse
+  asset: fp-person-det-0.1.0.pt
+  sha256: null

@@ -17,6 +17,8 @@ cd ml && .venv/bin/pytest
 On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a notebook from `ml/notebooks/`; it clones the repo and runs scripts from `ml/scripts/`.
 
 - `notebooks/g0_baseline.ipynb`: G0, pretrained `yolo11n` on VisDrone-DET val, person only, day and night, at 640 and 1280.
+- `notebooks/finetune_visdrone.ipynb`: fine-tunes `yolo11n` on VisDrone-DET train (person only, ignored regions greyed, `scripts/build_visdrone_person.py`), then evaluates it with the G0 script.
+- `notebooks/finetune_visdrone_colab.ipynb`: the same on Colab (one T4, outputs in Google Drive `MyDrive/festpulse/`), used for `fp-person-det` 0.1.0 at 640.
 
 ## Analyzers and rule twins
 
@@ -29,3 +31,13 @@ On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a not
 | `cyclic-motion@1` | moshpit (activity) | ≥ 5 agitated tracks: `normal` if circular or repeating, `incident` if someone is down ≥ 3 s inside or people flee from a point inside |
 
 Thresholds are constructor parameters: `load("lying-persistence@1", min_down_s=8.0)`. To add an analyzer, add one line to `ENTRIES` in `festpulse_ml/registry.py`.
+
+## Models and weights
+
+Each delivered model lives in `ml/models/<name>/<version>/`: `card.yaml` (`docs/architecture.md` §12) is committed, the weights are git-ignored and attached to a GitHub release. From the repo root, with `gh` logged in:
+
+```bash
+ml/.venv/bin/python ml/scripts/fetch_weights.py ml/models/fp-person-det/0.1.0
+```
+
+It downloads `weights.pt` next to the card and checks its sha256. `tests/test_detector_smoke.py` then loads every fetched detector and runs one image; it skips models whose weights are absent.
