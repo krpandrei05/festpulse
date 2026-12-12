@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from festpulse_ml.contracts import Cue, TrackAnalysis
+from fp_contracts.ml import Cue, TrackAnalysis
 
 SCHEMA = 1
 

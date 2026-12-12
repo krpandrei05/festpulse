@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from festpulse_ml.contracts import Cue, TrackAnalysis
+from fp_contracts.ml import Cue, TrackAnalysis
 
 HOP_S = 0.01            # analysis frame step
 ENERGY_STEP_S = 0.1     # TrackAnalysis.energy resolution (architecture §12)

@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from festpulse_ml.contracts import Cue, TrackAnalysis
+from fp_contracts.ml import Cue, TrackAnalysis
 from festpulse_ml.cues import compare_cues, from_cue_file, to_cue_file
 
 
