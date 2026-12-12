@@ -37,6 +37,8 @@ namespace FestPulse.Sim.Runtime
         public float WarmupSeconds = 3f;
         public string EpisodeId = "ep-0001";
         public string Zone = "main-front";
+        public string TimeOfDay = "day";
+        public bool StageLights;
 
         [Header("Live")]
         public bool Live;
@@ -217,7 +219,7 @@ namespace FestPulse.Sim.Runtime
         {
             EpisodeId = EpisodeId, Kind = "clip", Seed = Crowd.Seed, Zone = Zone,
             DurationS = LabelFrames / Fps, Fps = Fps, ImageEvery = ImageEvery,
-            Conditions = new ConditionsInfo { TimeOfDay = "day" },
+            Conditions = new ConditionsInfo { TimeOfDay = TimeOfDay, StageLights = StageLights },
             Cameras = Cameras.Select(c =>
             {
                 var spec = Spec(c.Camera);

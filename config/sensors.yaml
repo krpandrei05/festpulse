@@ -1,8 +1,8 @@
 # Cameras (docs/architecture.md section 5). Positions in the site frame of site.yaml;
 # heading in degrees clockwise from north, pitch negative downwards.
 # cam-foh-1 and the two delay-tower poles see the main stage pit from three sides.
-# drone-t1-rgb hovers straight above the spot of the demo's scripted fall: the detector sees a
-# lying person only from above. The other drone cameras come with the orchestrator tickets.
+# drone-t1-rgb looks obliquely at the spot of the demo's scripted fall, along the body: the
+# detector misses a lying person from the fixed camera. Other drone cameras come later.
 sensors:
   - id: cam-foh-1
     kind: fixed
@@ -52,4 +52,4 @@ sensors:
     fps: 5
     image: [1280, 720]
     vfov_deg: 44
-    mount: {position: [230.2, 280.5, 18.0], heading_deg: 263, pitch_deg: -90}
+    mount: {position: [241.5, 283.9, 14.0], heading_deg: 253, pitch_deg: -50}

@@ -1,6 +1,5 @@
 using FestPulse.Sim.Data;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace FestPulse.Sim.Runtime
 {
@@ -85,14 +84,6 @@ namespace FestPulse.Sim.Runtime
             if (Activity == PersonActivity.Walking) PickTarget();
         }
 
-        /// <summary>In the demo crowd only the fallen person casts a shadow: seen from a drone,
-        /// long standing shadows are detected as people lying on the ground.</summary>
-        public void CastShadow(bool on)
-        {
-            foreach (var r in GetComponentsInChildren<Renderer>(true))
-                r.shadowCastingMode = on ? ShadowCastingMode.On : ShadowCastingMode.Off;
-        }
-
         /// <summary>Scripted fall (controller state "fall"); the person then stays where they lie.</summary>
         public void Fall()
         {
@@ -101,7 +92,6 @@ namespace FestPulse.Sim.Runtime
             Activity = PersonActivity.Fallen;
             _animator.applyRootMotion = false;
             _animator.CrossFadeInFixedTime("fall", 0.2f, 0, 0f);
-            CastShadow(true);
         }
 
         /// <summary>Lays the occlusion capsule along the fallen body.</summary>

@@ -87,7 +87,6 @@ namespace FestPulse.Sim.Runtime
             agent.Seed = seed;
             agent.WalkArea = WalkArea;
             agent.Frame = transform;
-            if (HasFaller) agent.CastShadow(false);
             _people.Add(agent);
             return agent;
         }

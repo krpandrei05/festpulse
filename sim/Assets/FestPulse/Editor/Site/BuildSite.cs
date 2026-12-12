@@ -123,28 +123,79 @@ namespace FestPulse.Sim.EditorTools
             _plaster = SiteMaterials.Lit("Plaster", new Color(0.66f, 0.58f, 0.49f), 0.1f);
         }
 
+        // The festival runs mostly at night, so the site is half dark: moonlight, a soft ambient
+        // fill, the stage's coloured wash and a fixed exposure. No light casts shadows: by day the
+        // detector took long standing shadows for people lying down. Drone cameras see with an
+        // infrared look (brighter and grey), through a volume on a layer only they include.
+        const float NightExposure = 3.8f;  // EV100
+        const float InfraredExposure = 3f;
+        const int InfraredLayer = 4;       // built-in "Water" layer, unused by the scene otherwise
+
         static void Lighting()
         {
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.gameObject.AddComponent<HDAdditionalLightData>();
-            sun.intensity = 100000f;  // lux
-            sun.color = new Color(1f, 0.95f, 0.88f);
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(46f, 235f, 0f);  // from the north-east: lights the main stage front
-
-            // A soft fill from the other side: without baked bounce light the shadows go black.
-            var fill = new GameObject("Fill Light").AddComponent<Light>();
-            fill.type = LightType.Directional;
-            fill.gameObject.AddComponent<HDAdditionalLightData>();
-            fill.intensity = 18000f;
-            fill.color = new Color(0.82f, 0.88f, 1f);
-            fill.shadows = LightShadows.None;
-            fill.transform.rotation = Quaternion.Euler(30f, 40f, 0f);
+            Directional("Moon", 0.3f, new Color(0.6f, 0.7f, 1f), Quaternion.Euler(46f, 235f, 0f));
+            Directional("Fill Light", 25f, new Color(0.82f, 0.86f, 1f), Quaternion.Euler(40f, 198f, 0f));
+            Directional("Stage Wash", 14f, new Color(0.9f, 0.45f, 1f), Quaternion.Euler(30f, 18f, 0f));
 
             var volume = new GameObject("Sky and Fog Volume").AddComponent<Volume>();
             volume.isGlobal = true;
             volume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SkyandFogSettingsProfile.asset");
+
+            var night = Profile("NightExposure");
+            Fixed(night, NightExposure);
+            GlobalVolume("Night Volume", night, 10f, 0);
+
+            var infrared = Profile("Infrared");
+            Fixed(infrared, InfraredExposure);
+            var grey = Component<ColorAdjustments>(infrared);
+            grey.saturation.Override(-100f);
+            EditorUtility.SetDirty(grey);
+            GlobalVolume("Infrared Volume", infrared, 20f, InfraredLayer);
+        }
+
+        static VolumeProfile Profile(string name)
+        {
+            var path = $"Assets/FestPulse/Scenery/{name}.asset";
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (profile != null) return profile;
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+            return profile;
+        }
+
+        static T Component<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (profile.TryGet<T>(out var component)) return component;
+            component = profile.Add<T>();
+            AssetDatabase.AddObjectToAsset(component, profile);
+            return component;
+        }
+
+        static void Fixed(VolumeProfile profile, float ev)
+        {
+            var exposure = Component<Exposure>(profile);
+            exposure.mode.Override(ExposureMode.Fixed);
+            exposure.fixedExposure.Override(ev);
+            EditorUtility.SetDirty(exposure);
+        }
+
+        static void GlobalVolume(string name, VolumeProfile profile, float priority, int layer)
+        {
+            var volume = new GameObject(name) { layer = layer }.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = priority;
+            volume.sharedProfile = profile;
+        }
+
+        static void Directional(string name, float lux, Color color, Quaternion rotation)
+        {
+            var light = new GameObject(name).AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.gameObject.AddComponent<HDAdditionalLightData>();
+            light.intensity = lux;
+            light.color = color;
+            light.shadows = LightShadows.None;
+            light.transform.rotation = rotation;
         }
 
         static void Ground(Transform world, Osm osm)
@@ -477,7 +528,8 @@ namespace FestPulse.Sim.EditorTools
                 var position = SiteFrame.ToUnity(m.Position[0], m.Position[1], m.Position[2]);
                 var rotation = Quaternion.Euler(-(float)m.PitchDeg, (float)m.HeadingDeg, 0);
                 var camera = new GameObject(sensor.Id).AddComponent<Camera>();
-                camera.gameObject.AddComponent<HDAdditionalCameraData>();
+                var data = camera.gameObject.AddComponent<HDAdditionalCameraData>();
+                data.volumeLayerMask = sensor.Kind == "fixed" ? 1 : 1 | (1 << InfraredLayer);
                 camera.transform.SetParent(sensor.Kind == "fixed" ? root : drones, false);
                 camera.transform.SetPositionAndRotation(position, rotation);
                 camera.fieldOfView = (float)sensor.VfovDeg;
@@ -564,9 +616,12 @@ namespace FestPulse.Sim.EditorTools
             live.AddComponent<FallScenario>().Crowd = crowd;
             var recorder = live.AddComponent<EpisodeRecorder>();
             recorder.Live = true;
+            recorder.TimeOfDay = "night";
+            recorder.StageLights = true;
             recorder.Crowd = crowd;
             recorder.Zone = _site.ZoneAt(SiteFrame.ToSite(spot).x, SiteFrame.ToSite(spot).y);
-            recorder.Cameras = new[] { "cam-foh-1", "drone-t1-rgb" }.Select(id => new CaptureCamera
+            // The drone first: the control screen shows the first camera, and it is the one that sees the fall.
+            recorder.Cameras = new[] { "drone-t1-rgb", "cam-foh-1" }.Select(id => new CaptureCamera
             {
                 SensorId = id,
                 Kind = sensors.First(s => s.Id == id).Kind,
