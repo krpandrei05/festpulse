@@ -3,7 +3,8 @@
     "rootNamespace": "FestPulse.Sim.Tests",
     "references": [
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "FestPulse.Sim.Data"
     ],
     "includePlatforms": [
         "Editor"
@@ -13,7 +14,8 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "MQTTnet.dll"
+        "MQTTnet.dll",
+        "Newtonsoft.Json.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [
