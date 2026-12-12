@@ -58,6 +58,8 @@ from festpulse_ml.registry import load as load_analyzer                   # noqa
 DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1,density-threshold@1"
 DEFAULT_WEIGHTS = REPO / "ml" / "models" / "fp-person-det" / "0.1.0" / "weights.pt"
 KEEP_S = 15.0                            # longest analyzer window kept per sensor
+MOTION_ANALYZERS = ("asym-motion", "cyclic-motion")   # per-track motion: need stable ids
+MOTION_KINDS = ("drone", "tethered", "free")         # camera kinds they run on by default
 STEP_S = 0.5                             # the host calls sensor analyzers at 2 Hz
 
 
@@ -164,8 +166,13 @@ class Pipeline:
                  audit: Path | None = None, posture: PostureRule | None = None,
                  echo: Callable[[str], None] = print, activities: str = "",
                  stage: Callable[[float], StageContext | None] | None = None,
-                 oracle_ids: bool = False):
+                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS):
+        """motion_kinds: camera kinds that asym-motion and cyclic-motion run on (None: all).
+        From a low fixed camera over a dense crowd, boxes of people one behind the other
+        overlap and ByteTrack swaps ids, which those rules read as fights and pits; a drone
+        looks down steeply enough to keep people apart. Other analyzers run on every camera."""
         self.episode, self.echo, self.stage = episode, echo, stage
+        self.motion_kinds = motion_kinds
         self.lock = threading.RLock()
         self.activity_analyzers = [load_analyzer(r) for r in activities.split(",") if r.strip()]
         self.activities: dict[str, list] = {}
@@ -179,7 +186,11 @@ class Pipeline:
         self.cams = {c.sensor_id: c for c in episode.cameras}
         counter = itertools.count(1)
         new_id = lambda prefix: f"{prefix}-{next(counter)}"            # noqa: E731
-        self.host = AnalyzerHost(load_analyzers(analyzers), new_id)
+        refs = [r.strip() for r in analyzers.split(",") if r.strip()]
+        motion = [r for r in refs if r.split("@")[0] in MOTION_ANALYZERS]
+        other = [r for r in refs if r not in motion]
+        self.host = AnalyzerHost(load_analyzers(",".join(other)), new_id) if other else None
+        self.motion_host = AnalyzerHost(load_analyzers(",".join(motion)), new_id) if motion else None
         zone = episode.zone
         self.flow = IncidentFlow(Site({zone: Zone(zone)}), load_teams(REPO / "config" / "teams.yaml"),
                                  load_procedures(REPO / "config" / "procedures.yaml"), new_id)
@@ -239,14 +250,21 @@ class Pipeline:
         ctx = self.stage(now - EPOCH0) if self.stage else None
         stages = {self.episode.zone: ctx} if ctx else None
         windows = self._windows(now)
+        motion_windows = [w for w in windows if self.motion_kinds is None
+                          or self.cams[w.sensor_id].kind in self.motion_kinds]
         for a in self.activity_analyzers:
-            for w in windows:
+            for w in motion_windows:
                 seen = [f for f in w.frames if w.frames[-1].ts - f.ts <= a.window_s]
                 self.activities[w.sensor_id] = list(a.analyze(
                     SensorWindow(w.sensor_id, w.zone_id, w.modality, w.camera_height_m,
                                  w.image_size, seen), ctx).activities)
         grids = self._ground_map(now)
-        for c in self.host.run(now_ms, windows=windows, grids=grids, stages=stages):
+        out = []
+        if self.host:
+            out += self.host.run(now_ms, windows=windows, grids=grids, stages=stages)
+        if self.motion_host:
+            out += self.motion_host.run(now_ms, windows=motion_windows, grids=None, stages=stages)
+        for c in out:
             self.candidates[(c.analyzer, c.type)] += 1
             self._show(self.flow.candidate(c, now_ms), now)
         self._show(self.flow.tick(now_ms), now)
@@ -368,6 +386,8 @@ def main() -> None:
     p.add_argument("--source", choices=("images", "labels"), default="images")
     p.add_argument("--sensors", help="comma-separated; default every camera of the episode")
     p.add_argument("--analyzers", default=DEFAULT_ANALYZERS)
+    p.add_argument("--motion-kinds", default="drone,tethered,free",
+                   help="camera kinds asym-motion and cyclic-motion run on, or 'all'")
     p.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
     p.add_argument("--imgsz-fixed", type=int, default=640)
     p.add_argument("--imgsz-drone", type=int, default=1280)
@@ -393,7 +413,8 @@ def main() -> None:
                                        else args.imgsz_fixed) for s in sensors}
     posture = PostureRule(aspect_min=args.aspect_min, across_min_m=args.across_min_m,
                           along_min_m=args.along_min_m)
-    pipeline = Pipeline(episode, detectors, args.analyzers, args.audit, posture)
+    kinds = None if args.motion_kinds == "all" else tuple(k.strip() for k in args.motion_kinds.split(","))
+    pipeline = Pipeline(episode, detectors, args.analyzers, args.audit, posture, motion_kinds=kinds)
     print(f"episode {episode.episode_id} zone {episode.zone}, sensors {sensors}, source {args.source}, "
           f"analyzers {args.analyzers}" + (f", following {args.live}" if args.live else ""))
     steps = (follow(args.live, sensors, args.source, idle_s=args.idle_s) if args.live

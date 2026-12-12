@@ -143,7 +143,7 @@ def test_perception_turns_boxes_into_frame_obs_with_ground_and_person_down():
     upright, flat = line.people[0], line.people[1]
     boxes = [Box(*upright.bbox, conf=0.9, cls="person"),
              Box(*lying(cam, *flat.ground, 90), conf=0.9, cls="person")]
-    per = Perception(detector=lambda image: boxes)
+    per = Perception(detector=lambda image: boxes, down_after_upright=False)   # lying from frame 0
 
     obs = [per.observe(None, ts=1000.0 + k / 5, frame_id=k, camera=cam) for k in range(3)][-1]
 
@@ -172,3 +172,41 @@ def test_the_detector_on_unity_frames_gives_tracks_on_the_right_spot(sensor, img
         assert not [t for t in obs.tracks if t.box.cls == "person_down"]   # everyone is upright
     assert statistics.median(errors) < 0.5
     assert len(ids) <= 1.3 * len(line.people)          # ids stay with their people over 20 frames
+
+
+# --- person_down only after upright (shadows by day) -----------------------------------------
+
+class _ScriptedTracker:
+    """Returns the boxes given with fixed ids, frame by frame."""
+    def __init__(self, frames):
+        self.frames = iter(frames)
+
+    def update(self, boxes):
+        return next(self.frames)
+
+
+def _cam_above():
+    from festpulse_ml.perception.camera import Camera
+    return Camera.from_pose({"fx": 800, "fy": 800, "cx": 640, "cy": 360}, (0.0, 0.0, 14.0),
+                            (1.0, 0.0, 0.0, 0.0))          # straight down
+
+
+def _down_flags(frames):
+    from festpulse_ml.perception.bridge import Perception
+    p = Perception(detector=lambda img: [], posture=None, tracker=_ScriptedTracker(frames))
+    return [[t.box.cls == "person_down" for t in p.observe(None, k * 0.2, k, _cam_above()).tracks]
+            for k in range(len(frames))]
+
+
+UP = Box(630, 340, 650, 380, 0.8, "person")
+DOWN = Box(620, 350, 660, 370, 0.8, "person_down")
+
+
+def test_a_track_lying_from_its_first_frame_is_not_down_but_a_fall_is():
+    assert _down_flags([[(1, DOWN)], [(1, DOWN)]]) == [[False], [False]]          # a shadow
+    assert _down_flags([[(1, UP)], [(1, DOWN)]]) == [[False], [True]]              # a fall
+
+
+def test_a_new_lying_track_where_an_upright_one_was_lost_is_a_fall():
+    assert _down_flags([[(1, UP)], [(2, DOWN)]]) == [[False], [True]]              # id changed in the fall
+    assert _down_flags([[(1, UP)], [(1, UP), (2, DOWN)]]) == [[False], [False, False]]   # still standing

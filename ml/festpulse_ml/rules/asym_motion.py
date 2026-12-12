@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from fp_contracts.ml import AnalysisOut, CandidateOut, IncidentType, SensorWindow, StageContext
-from festpulse_ml.rules.tracks import Series, clusters, series, window_end
+from festpulse_ml.rules.tracks import Series, agitated, clusters, series, window_end
 
 
 def flight_groups(tracks: dict[int, Series], end: float, recent_s: float, min_speed: float,
@@ -53,8 +53,10 @@ class AsymMotion:
                  link_m: float = 2.5, group_min: int = 2, group_max: int = 4,
                  around_m: float = 6.0, max_agitated_around: int = 1,
                  flight_recent_s: float = 2.0, flight_speed: float = 2.0, flight_min: int = 3,
-                 flight_cos: float = 0.7, flight_frac: float = 0.6):
+                 flight_cos: float = 0.7, flight_frac: float = 0.6,
+                 min_spread_m: float = 0.35, above_crowd: float = 2.0, crowd_m: float = 6.0):
         self.agitated_speed = agitated_speed
+        self.min_spread_m, self.above_crowd, self.crowd_m = min_spread_m, above_crowd, crowd_m
         self.max_straightness = max_straightness
         self.link_m = link_m
         self.group_min, self.group_max = group_min, group_max
@@ -81,21 +83,21 @@ class AsymMotion:
         return AnalysisOut(candidates=out, activities=[])
 
     def _fights(self, tracks: dict[int, Series]) -> list[CandidateOut]:
-        agitated = [s for s in tracks.values() if s.span_s >= 0.4 * self.window_s
-                    and s.speed >= self.agitated_speed and s.straightness <= self.max_straightness]
-        if not agitated:
+        agitated_tracks = agitated(tracks, 0.4 * self.window_s, self.agitated_speed, self.max_straightness,
+                                   self.min_spread_m, self.above_crowd, self.crowd_m)
+        if not agitated_tracks:
             return []
-        centres = np.array([s.mean_xy for s in agitated])
+        centres = np.array([s.mean_xy for s in agitated_tracks])
         out = []
         for group in clusters(centres, self.link_m):
             if not self.group_min <= len(group) <= self.group_max:
                 continue
             centre = centres[group].mean(axis=0)
-            others = np.delete(np.arange(len(agitated)), group)
+            others = np.delete(np.arange(len(agitated_tracks)), group)
             around = int((np.linalg.norm(centres[others] - centre, axis=1) <= self.around_m).sum())
             if around > self.max_agitated_around:
                 continue                                   # many agitated around: a pit, not a fight
-            members = [agitated[i] for i in group]
+            members = [agitated_tracks[i] for i in group]
             speed = float(np.mean([s.speed for s in members]))
             conf = float(np.mean([s.conf.mean() for s in members])) * min(1.0, speed / (2 * self.agitated_speed))
             out.append(CandidateOut(
