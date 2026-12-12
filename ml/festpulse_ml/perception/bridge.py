@@ -103,20 +103,56 @@ class UltralyticsDetector:
 
 @dataclass
 class Perception:
-    """One sensor's image -> FrameObs. `camera` may change per frame (drones)."""
+    """One sensor's image -> FrameObs. `camera` may change per frame (drones).
+
+    down_after_upright: a track is `person_down` only once it has been seen upright before
+    (a fall is a transition). By day, long shadows are detected as people lying down from
+    their first frame on; a real fall starts from someone standing. The cost: a person
+    already lying when the track starts is never marked down by this sensor. A fall changes
+    the box so much that the tracker often starts a new id: a new lying track inherits
+    "seen upright" from an upright track lost within handover_s and handover_m of it (a
+    shadow cannot: its person is still standing next to it, still tracked).
+    """
     detector: Callable[[object], list[Box]]
     posture: PostureRule | None = field(default_factory=PostureRule)   # None: trust the detector's cls
     tracker: Tracker = field(default_factory=Tracker)
+    down_after_upright: bool = True
+    handover_s: float = 2.0
+    handover_m: float = 1.5
+    _upright: set = field(default_factory=set)
+    _last_upright: dict = field(default_factory=dict)      # tid -> (ts, ground)
 
     def observe(self, image, ts: float, frame_id: int, camera: Camera) -> FrameObs:
         tracks = []
-        for tid, box in self.tracker.update(self.detector(image)):
+        seen = self.tracker.update(self.detector(image))
+        present = {tid for tid, _ in seen}
+        for tid, box in seen:
             if self.posture is not None and box.cls == "person":
                 down = self.posture.is_down((box.x1, box.y1, box.x2, box.y2), camera)
                 box = Box(box.x1, box.y1, box.x2, box.y2, box.conf, "person_down" if down else "person")
+            if self.down_after_upright:
+                if box.cls != "person_down":
+                    self._upright.add(tid)
+                elif tid not in self._upright and not self._handover(tid, box, camera, ts, present):
+                    box = Box(box.x1, box.y1, box.x2, box.y2, box.conf, "person")
             ground, sigma = project(box, camera)
             tracks.append(TrackObs(tid, box, ground, sigma))
+            if self.down_after_upright and box.cls != "person_down" and ground is not None:
+                self._last_upright[tid] = (ts, ground)
+        if self.down_after_upright:
+            self._last_upright = {t: v for t, v in self._last_upright.items() if ts - v[0] <= self.handover_s}
         return FrameObs(ts=ts, frame_id=frame_id, tracks=tracks)
+
+    def _handover(self, tid: int, box: Box, camera: Camera, ts: float, present: set) -> bool:
+        """A lost upright track near this new lying one: the same person, fallen."""
+        ground, _ = project(box, camera)
+        if ground is None:
+            return False
+        for other, (t, g) in self._last_upright.items():
+            if other not in present and ts - t <= self.handover_s and math.dist(g, ground) <= self.handover_m:
+                self._upright.add(tid)
+                return True
+        return False
 
 
 def episode_camera(cam, pose) -> Camera:

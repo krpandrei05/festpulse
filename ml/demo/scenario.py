@@ -1,4 +1,4 @@
-"""A synthetic demo episode seen by the sample's fixed camera (no Unity needed).
+"""A synthetic demo episode seen by a tethered drone like drone-t1-rgb (no Unity needed).
 
 90 s, labels at 5 fps (the edge's rate). About 300 people at irregular spots in the
 14 x 11.5 m in front of the barrier, denser towards the stage (~0.9/m² at the back,
@@ -19,7 +19,6 @@ from pathlib import Path
 
 import numpy as np
 
-from festpulse_ml.data.synth import SynthDataset
 from festpulse_ml.data.synth_writer import write_dataset
 
 REPO = Path(__file__).resolve().parents[2]
@@ -36,12 +35,24 @@ MIN_GAP_M = 0.33
 TARGET_PEOPLE = 300
 
 
-def _sample_fixed_camera() -> dict:
-    ds = SynthDataset(REPO / "contracts" / "dataset-sample")
-    cam = {c.sensor_id: c for c in ds.episode("ep-0001").cameras}["c0"]
-    line = ds.labels("ep-0001", "c0")[0]
-    return {"kind": cam.kind, "intrinsics": cam.intrinsics.model_dump(), "height_m": cam.height_m,
-            "position": list(line.pose.position), "rotation": list(line.pose.rotation)}
+DRONE_HEIGHT_M, DRONE_PITCH_DEG, DRONE_VFOV_DEG = 14.0, -50.0, 44.0   # like drone-t1-rgb
+
+
+def drone_camera(look_at: tuple[float, float] = (0.0, 29.0), height_m: float = DRONE_HEIGHT_M,
+                 pitch_deg: float = DRONE_PITCH_DEG, vfov_deg: float = DRONE_VFOV_DEG) -> dict:
+    """A tethered drone camera facing north, its optical axis on look_at (config/sensors.yaml
+    drone-t1-rgb: 14 m up, pitch -50°, vfov 44°, 1280x720). Pose: camera-to-site, OpenCV axes."""
+    p = math.radians(pitch_deg)
+    x = np.array([1.0, 0.0, 0.0])
+    z = np.array([0.0, math.cos(p), math.sin(p)])
+    y = np.cross(z, x)
+    r = np.stack([x, y, z], axis=1)
+    w = math.sqrt(1 + r[0, 0] + r[1, 1] + r[2, 2]) / 2
+    quat = [(r[2, 1] - r[1, 2]) / (4 * w), (r[0, 2] - r[2, 0]) / (4 * w), (r[1, 0] - r[0, 1]) / (4 * w), w]
+    f = 360 / math.tan(math.radians(vfov_deg / 2))
+    back = height_m / math.tan(-p)
+    return {"kind": "tethered", "intrinsics": {"fx": f, "fy": f, "cx": 640.0, "cy": 360.0, "width": 1280, "height": 720},
+            "height_m": height_m, "position": [look_at[0], look_at[1] - back, height_m], "rotation": quat}
 
 
 def _across(cam, x, y):
@@ -97,7 +108,7 @@ def crowd_spots(rng: np.random.Generator, n: int = TARGET_PEOPLE) -> np.ndarray:
 
 
 def write_demo(root: Path, seed: int = 7) -> tuple[Path, str]:
-    cam = _sample_fixed_camera()
+    cam = drone_camera()
     rng = np.random.default_rng(seed)
     spots = crowd_spots(rng)
     spots = spots[[math.dist(p, FIGHT_AT) > 1.2 for p in spots]]           # room for the fight
