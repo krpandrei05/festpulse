@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FestPulse.Sim.Runtime
 {
-    public enum PersonActivity { Walking, Idle, Dancing, Fallen, Moshing }
+    public enum PersonActivity { Walking, Idle, Dancing, Fallen, Moshing, Fighting }
 
     /// <summary>
     /// One simulated person: plays the clip its activity asks for, steers while walking (the walk
@@ -105,6 +105,13 @@ namespace FestPulse.Sim.Runtime
             _animator.CrossFadeInFixedTime(on ? "walk_a" : "dance_a", 0.2f);
         }
 
+        /// <summary>Starts or ends punching; Fight moves the person.</summary>
+        public void SetFighting(bool on)
+        {
+            Activity = on ? PersonActivity.Fighting : PersonActivity.Idle;
+            _animator.CrossFadeInFixedTime(on ? "punch" : "idle_a", 0.2f);
+        }
+
         /// <summary>Lays the occlusion capsule along the fallen body.</summary>
         void LieDown()
         {
@@ -180,6 +187,7 @@ namespace FestPulse.Sim.Runtime
             PersonActivity.Dancing => "dancing",
             PersonActivity.Fallen => "fallen",
             PersonActivity.Moshing => "moshing",
+            PersonActivity.Fighting => "fighting",
             _ => "idle",
         };
     }

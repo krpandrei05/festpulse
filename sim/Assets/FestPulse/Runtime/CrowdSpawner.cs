@@ -51,6 +51,16 @@ namespace FestPulse.Sim.Runtime
         public readonly List<PersonAgent> Moshers = new List<PersonAgent>();
         public Vector3 PitCentreWorld => transform.TransformPoint(new Vector3(PitCentre.x, 0f, PitCentre.y));
 
+        [Header("Scripted fight (Fight)")]
+        [Tooltip("How many people can start a fight; 0: none. They stand on a small ring until then.")]
+        public int FighterCount;
+        [Tooltip("Where they fight, local x/z. Nobody else is spawned within FightClearM.")]
+        public Vector2 FightCentre;
+        public float FightRadius = 1f, FightClearM = 6.5f;
+
+        public readonly List<PersonAgent> Fighters = new List<PersonAgent>();
+        public Vector3 FightCentreWorld => transform.TransformPoint(new Vector3(FightCentre.x, 0f, FightCentre.y));
+
         readonly List<PersonAgent> _people = new List<PersonAgent>();
         public IReadOnlyList<PersonAgent> People => _people;
         public PersonAgent Faller { get; private set; }
@@ -88,6 +98,14 @@ namespace FestPulse.Sim.Runtime
                 float yaw = Mathf.Atan2(PitCentre.x - pos.x, PitCentre.y - pos.z) * Mathf.Rad2Deg;
                 Moshers.Add(Spawn(Avatars[rng.Next(Avatars.Length)], _people.Count + 1, PersonActivity.Dancing, pos, yaw, rng.Next()));
             }
+            for (int i = 0; i < FighterCount; i++)
+            {
+                float angle = 2f * Mathf.PI * i / FighterCount;
+                var pos = new Vector3(FightCentre.x + FightRadius * Mathf.Cos(angle), 0f, FightCentre.y + FightRadius * Mathf.Sin(angle));
+                float yaw = Mathf.Atan2(FightCentre.x - pos.x, FightCentre.y - pos.z) * Mathf.Rad2Deg;
+                var fighter = Spawn(Avatars[rng.Next(Avatars.Length)], _people.Count + 1, PersonActivity.Idle, pos, yaw, rng.Next());
+                Fighters.Add(fighter);
+            }
         }
 
         PersonAgent Spawn(GameObject model, int pid, PersonActivity activity, Vector3 pos, float yaw, int seed)
@@ -111,6 +129,7 @@ namespace FestPulse.Sim.Runtime
         bool Cleared(Vector3 p)
         {
             if (MosherCount > 0 && (new Vector2(p.x, p.z) - PitCentre).magnitude < PitRadius + 1.5f) return true;
+            if (FighterCount > 0 && (new Vector2(p.x, p.z) - FightCentre).magnitude < FightClearM) return true;
             if (!HasFaller) return false;
             var d = new Vector2(p.x, p.z) - ClearCentre;
             float toViewer = Vector2.Dot(d, ClearToViewer);

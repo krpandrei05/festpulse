@@ -584,7 +584,7 @@ namespace FestPulse.Sim.EditorTools
             Loop(Drone(root, "drone-t4", stage.TransformPoint(0, 22, 36), facingStage), stage, new Vector2(16, 24), 3f, 0.3f);
         }
 
-        const float PatrolPitchDeg = 52f;  // below the horizon
+        const float PatrolPitchDeg = 40f;  // below the horizon
 
         static void Loop(DronePatrol drone, Transform stage, Vector2 radii, float speed, float phase)
         {
@@ -670,6 +670,7 @@ namespace FestPulse.Sim.EditorTools
         // the body's centre, and the compass angle from their forward to feet-to-head.
         static readonly Vector3 FallenCentre = new Vector3(0.25f, 0f, -0.89f);
         const float FallenHeadingDeg = 161f;
+        static readonly Vector2 FightSpot = new Vector2(-18f, 40f);
         static readonly Vector2 PitSpot = new Vector2(10f, 46f);  // main stage frame, 10 m from the fall
         static readonly Vector2 FallSpot = new Vector2(9f, 56f);  // main stage frame: in the crowd, 21 m from cam-foh-1
 
@@ -711,6 +712,18 @@ namespace FestPulse.Sim.EditorTools
             moshpit.Crowd = crowd;
             var recorder = live.AddComponent<EpisodeRecorder>();
             recorder.Pit = moshpit;
+
+            // The fight: in the other half of the crowd. drone-t2 leaves its patrol and hovers
+            // behind it, looking toward the stage as on patrol, so the fight is mid-picture.
+            var brawl = crowd.transform.InverseTransformPoint(stage.TransformPoint(FightSpot.x, 0f, FightSpot.y));
+            crowd.FighterCount = 3;
+            crowd.FightCentre = new Vector2(brawl.x, brawl.z);
+            var fight = live.AddComponent<Fight>();
+            fight.Crowd = crowd;
+            fight.Drone = GameObject.Find("drone-t2").GetComponent<DronePatrol>();
+            const float height = 13f;
+            fight.Station = stage.TransformPoint(FightSpot.x, height, FightSpot.y + height / Mathf.Tan(PatrolPitchDeg * Mathf.Deg2Rad));
+            recorder.Brawl = fight;
             recorder.Live = true;
             recorder.TimeOfDay = "night";
             recorder.StageLights = true;
@@ -725,6 +738,8 @@ namespace FestPulse.Sim.EditorTools
             }).ToList();
             if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.FallClip) == null)
                 Debug.LogError($"[BuildSite] {MixamoImport.FallClip} is missing: the fall will not play");
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.PunchClip) == null)
+                Debug.LogError($"[BuildSite] {MixamoImport.PunchClip} is missing: the fighters will not punch");
         }
 
         // Main stage frame: from the main gate, along the cross aisle between the Golden Circle and

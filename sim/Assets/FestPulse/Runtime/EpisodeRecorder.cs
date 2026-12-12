@@ -29,6 +29,7 @@ namespace FestPulse.Sim.Runtime
     {
         public CrowdSpawner Crowd;
         public Moshpit Pit;  // optional
+        public Fight Brawl;  // optional
         public List<CaptureCamera> Cameras = new List<CaptureCamera>();
         public int Width = 1280, Height = 720;
         public float Fps = 10f;
@@ -116,14 +117,14 @@ namespace FestPulse.Sim.Runtime
                 int frame = _written;
                 bool image = frame % ImageEvery == 0;
                 // Live: the capture cameras render only the frames whose image is kept.
-                if (Live) foreach (var c in Cameras) c.Camera.enabled = image;
+                if (Live) foreach (var c in Cameras) c.Camera.enabled = image && Watching(c.Camera);
                 yield return new WaitForEndOfFrame();
                 var snapshots = people.Select(p => p.Snapshot(precise: !Live || p.Precise)).ToList();
                 foreach (var c in Cameras)
                 {
                     var label = FrameLabeler.Label(Spec(c.Camera), snapshots, occlusion);
                     byte[] jpeg = null;
-                    if (image)
+                    if (image && (!Live || Watching(c.Camera)))
                     {
                         var previous = RenderTexture.active;
                         RenderTexture.active = targets[c];
@@ -134,7 +135,7 @@ namespace FestPulse.Sim.Runtime
                     }
                     _writer.WriteFrame(c.SensorId, frame, frame / Fps, label, jpeg);  // JPEG first, then its line
                 }
-                if (Live) { NoteFalls(people, frame); NotePit(frame); }
+                if (Live) { NoteFalls(people, frame); NotePit(frame); NoteFight(frame); }
                 _written++;
                 for (int s = 0; s < steps; s++) yield return null;  // advance exactly 1 / Fps
             }
@@ -188,6 +189,40 @@ namespace FestPulse.Sim.Runtime
             }
             else { _pitEvent["t_end"] = t; _pitEvent = null; }
             _writer.UpdateEpisode(_episode);
+        }
+
+        Dictionary<string, object> _fightEvent;  // the running fight's event
+
+        /// <summary>Adds a fight event when the scripted fight starts and ends it when it stops.</summary>
+        void NoteFight(int frame)
+        {
+            bool running = Brawl != null && Brawl.Running;
+            if (running == (_fightEvent != null)) return;
+            var t = Math.Round(frame / (double)Fps, 1);
+            if (running)
+            {
+                _fightEvent = new Dictionary<string, object>
+                {
+                    ["type"] = "fight",
+                    ["t_start"] = t,
+                    ["center"] = SiteFrame.Ground(Crowd.FightCentreWorld),
+                    ["person_ids"] = Crowd.Fighters.Select(p => p.Pid).ToArray(),
+                };
+                _episode.Events.Add(_fightEvent);
+            }
+            else { _fightEvent["t_end"] = t; _fightEvent = null; }
+            _writer.UpdateEpisode(_episode);
+        }
+
+        /// <summary>
+        /// Whether a live recording keeps this camera's images now. A patrolling drone's are kept only
+        /// while it holds still over an event: the tracker does not compensate camera motion, and the
+        /// moving view raised false fights.
+        /// </summary>
+        static bool Watching(Camera camera)
+        {
+            var drone = camera.GetComponentInParent<DronePatrol>();
+            return drone == null || !drone.Flies || drone.OnStation;
         }
 
         /// <summary>Ends the recording; a live one now knows its duration and events.</summary>
