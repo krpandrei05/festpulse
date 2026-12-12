@@ -6,7 +6,8 @@ requires-python = ">=3.10"
 dependencies = ["pydantic>=2", "numpy"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+viz = ["pillow"]  # check_dataset: image sizes and --draw
+dev = ["pytest", "pillow"]
 
 [build-system]
 requires = ["setuptools>=68"]

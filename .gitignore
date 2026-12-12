@@ -39,6 +39,13 @@ crashlytics-build.properties
 **/[Aa]ssets/[Ss]treamingAssets/aa/
 **/[Aa]ssets/AddressableAssetsData/*/*.bin*
 
+# Third-party assets fetched by sim/tools/fetch_rocketbox.py: keep only .meta files
+# (stable GUIDs and import settings) and the licence in git
+sim/Assets/ThirdParty/Rocketbox/**
+!sim/Assets/ThirdParty/Rocketbox/**/
+!sim/Assets/ThirdParty/Rocketbox/**/*.meta
+!sim/Assets/ThirdParty/Rocketbox/LICENSE.md
+
 # Python
 __pycache__/
 *.py[cod]

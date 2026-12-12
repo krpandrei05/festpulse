@@ -1,0 +1,79 @@
+{
+  "episode_id": "ep-0001",
+  "kind": "clip",
+  "seed": 1,
+  "zone": "main-front",
+  "duration_s": 4.0,
+  "fps": 10.0,
+  "image_every": 2,
+  "conditions": {
+    "time_of_day": "day",
+    "stage_lights": false,
+    "lasers": false,
+    "strobe": false,
+    "smoke": 0.0,
+    "density_target": null,
+    "clothing_variant": null
+  },
+  "cameras": [
+    {
+      "sensor_id": "c0",
+      "kind": "fixed",
+      "modality": "rgb",
+      "width": 1280,
+      "height": 720,
+      "intrinsics": {
+        "fx": 623.5383,
+        "fy": 623.5383,
+        "cx": 640.0,
+        "cy": 360.0
+      },
+      "height_m": 10.0,
+      "static_pose": {
+        "position": [
+          0.0,
+          -6.0,
+          10.0
+        ],
+        "rotation": [
+          -0.798635542,
+          0.0,
+          0.0,
+          0.601815
+        ]
+      }
+    },
+    {
+      "sensor_id": "c1",
+      "kind": "drone",
+      "modality": "rgb",
+      "width": 1280,
+      "height": 720,
+      "intrinsics": {
+        "fx": 623.5383,
+        "fy": 623.5383,
+        "cx": 640.0,
+        "cy": 360.0
+      },
+      "height_m": 65.0,
+      "static_pose": {
+        "position": [
+          0.0,
+          -18.5,
+          65.0
+        ],
+        "rotation": [
+          0.9659258,
+          0.0,
+          0.0,
+          -0.258819044
+        ]
+      }
+    }
+  ],
+  "events": [],
+  "stage": {
+    "stage_id": "main",
+    "drop_times_s": []
+  }
+}

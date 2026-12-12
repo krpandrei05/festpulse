@@ -1,0 +1,20 @@
+{
+    "name": "FestPulse.Sim.Editor",
+    "rootNamespace": "FestPulse.Sim.EditorTools",
+    "references": [
+        "FestPulse.Sim.Data",
+        "FestPulse.Sim.Runtime",
+        "Unity.RenderPipelines.HighDefinition.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
