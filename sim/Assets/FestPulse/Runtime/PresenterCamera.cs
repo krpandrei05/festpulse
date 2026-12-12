@@ -159,7 +159,7 @@ namespace FestPulse.Sim.Runtime
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            GUILayout.Box("1-8 views  |  WASD, Q/E, right mouse: fly  |  M pit  F fall  G ambulance  |  H hide", help);
+            GUILayout.Box("1-8 views  |  WASD, Q/E, right mouse: fly  |  M pit  F fall  B fight  G ambulance  |  H hide", help);
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             GUILayout.EndVertical();
