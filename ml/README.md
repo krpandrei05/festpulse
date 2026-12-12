@@ -1,6 +1,6 @@
 # festpulse_ml
 
-ML for FestPulse, owned by the teammate (T). Interfaces: `docs/architecture.md` §12; gates: `docs/plan.md` (ML quality gates).
+ML for FestPulse, owned by Solomon (S), the teammate. Interfaces: `docs/architecture.md` §12; gates: `docs/plan.md` (ML quality gates).
 
 ## Local setup (CPU, for tests and tooling)
 
