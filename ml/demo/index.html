@@ -5,79 +5,97 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FestPulse Control (demo)</title>
 <style>
+  /* Night-festival theme, inspired by the festival's colours (no official logos or fonts).
+     Violet and magenta are decoration only; status keeps its own colours:
+     red = critical, amber = attention, green = ok / resolved, cyan = teams. */
   :root {
-    --bg: #0b0f14; --panel: #121821; --panel-2: #18202b; --line: #243042;
-    --text: #e6edf3; --muted: #8b98a5;
-    --critical: #ff4d4f; --attention: #ffb020; --info: #4aa3ff; --ok: #3ccf8e;
-    --person: #c9d4df; --stage: #6b4fd8; --team: #4aa3ff;
+    --bg: #0c0614; --panel: #150b24; --panel-2: #1e1233; --line: #3a2660; --grid: #2a1b45;
+    --text: #f4efff; --muted: #b3a6d1;
+    --violet: #9b5cff; --magenta: #e040fb; --cyan: #22e4ff;
+    --critical: #ff3b30; --attention: #ffb020; --info: #22e4ff; --ok: #2fe38c;
+    --person: #f4efff; --stage: #9b5cff; --team: #22e4ff;
+    --glow: 0 0 0 1px rgba(155, 92, 255, .18), 0 0 26px rgba(155, 92, 255, .14);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; height: 56px;
-    border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .06em; }
-  header .meta { color: var(--muted); }
-  #clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  html, body { margin: 0; height: 100%; color: var(--text); overflow: hidden;
+    background: radial-gradient(1200px 600px at 70% -10%, #2a1150 0%, transparent 60%),
+                radial-gradient(900px 500px at -10% 110%, #1c0b36 0%, transparent 55%), var(--bg);
+    font: 16px/1.4 "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; height: 64px;
+    border-bottom: 1px solid var(--line); background: rgba(21, 11, 36, .92);
+    box-shadow: 0 1px 0 rgba(224, 64, 251, .25), 0 8px 30px rgba(0, 0, 0, .35); }
+  header h1 { font-size: 24px; margin: 0; font-weight: 800; letter-spacing: .01em;
+    background: linear-gradient(90deg, #b98cff 0%, var(--violet) 40%, var(--magenta) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 10px rgba(224, 64, 251, .35)); }
+  header .meta { color: var(--muted); font-size: 15px; }
+  #clock { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   header .spacer { flex: 1; }
-  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    border: 1px solid var(--line); color: var(--muted); letter-spacing: .04em; }
+  .pill { padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 800;
+    border: 1px solid var(--line); color: var(--muted); letter-spacing: .06em; }
   .pill.on { color: var(--ok); border-color: var(--ok); }
   .pill.off { color: var(--critical); border-color: var(--critical); }
-  #sim { display: none; background: var(--attention); color: #1a1200; border-color: var(--attention); }
-  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 14px; cursor: pointer; min-height: 36px; }
-  button:hover { border-color: var(--muted); }
-  button.primary { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 700; }
-  button.ok { background: #14352a; border-color: var(--ok); color: var(--ok); font-weight: 600; }
-  #banner { display: none; align-items: center; gap: 16px; padding: 10px 16px; height: 50px;
-    background: var(--critical); color: #fff; font-weight: 700; font-size: 16px; }
+  /* the SIMULATION badge is not a status: violet, so amber stays "attention" only */
+  #sim { display: none; background: rgba(155, 92, 255, .22); color: #e3d2ff; border-color: var(--violet); }
+  button { font: inherit; font-size: 15px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 16px; cursor: pointer; min-height: 40px; }
+  button:hover { border-color: var(--violet); box-shadow: 0 0 12px rgba(155, 92, 255, .3); }
+  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.primary { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 800; }
+  button.ok { background: #0f3324; border-color: var(--ok); color: var(--ok); font-weight: 700; }
+  #banner { display: none; align-items: center; gap: 16px; padding: 10px 18px; height: 56px;
+    background: var(--critical); color: #fff; font-weight: 800; font-size: 19px; }
   #banner.show { display: flex; animation: flash 1s ease-in-out infinite alternate; }
   #banner .spacer { flex: 1; }
-  #banner button { background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.5); color: inherit; }
-  @keyframes flash { from { filter: brightness(1); } to { filter: brightness(1.25); } }
-  main { display: grid; grid-template-columns: 1fr 400px; gap: 12px; padding: 12px; height: calc(100% - 56px); }
-  body.has-banner main { height: calc(100% - 56px - 50px); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #mapwrap { position: relative; min-height: 0; }
-  #map { width: 100%; height: 100%; display: block; border-radius: 12px; }
-  #legend { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 12px;
-    display: flex; gap: 14px; flex-wrap: wrap; background: rgba(11,15,20,.78); padding: 5px 9px; border-radius: 6px; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
-  aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .card { padding: 10px 14px; }
-  .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 6px; }
-  .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #banner button { background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.6); color: inherit; }
+  @keyframes flash { from { filter: brightness(1); } to { filter: brightness(1.2); } }
+  main { display: grid; grid-template-columns: 1fr 450px; gap: 14px; padding: 14px; height: calc(100% - 64px); }
+  body.has-banner main { height: calc(100% - 64px - 56px); }
+  .panel { background: linear-gradient(180deg, rgba(30, 18, 51, .96), rgba(21, 11, 36, .96));
+    border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--glow); }
+  #mapwrap { position: relative; min-height: 0;
+    background: radial-gradient(circle at 50% 35%, #1b0f30 0%, #0e0719 75%); }
+  #map { width: 100%; height: 100%; display: block; border-radius: 16px; }
+  #legend { position: absolute; left: 12px; bottom: 10px; color: var(--text); font-size: 14px;
+    display: flex; gap: 16px; flex-wrap: wrap; background: rgba(12, 6, 20, .86); padding: 6px 11px;
+    border-radius: 10px; border: 1px solid var(--line); }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  aside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .card { padding: 12px 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 0 0 6px; font-weight: 800; }
+  .big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .bar { height: 5px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 6px; }
-  .bar > div { height: 100%; background: var(--info); width: 0; }
-  #risk { margin-top: 6px; font-weight: 700; }
-  #mosh { font-size: 18px; font-weight: 700; }
+  .bar { height: 7px; background: var(--panel-2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--violet), var(--cyan)); width: 0;
+    box-shadow: 0 0 10px rgba(34, 228, 255, .5); }
+  #risk { margin-top: 8px; font-weight: 800; font-size: 17px; }
+  #mosh { font-size: 21px; font-weight: 800; }
   #mosh.normal { color: var(--ok); } #mosh.incident { color: var(--critical); } #mosh.none { color: var(--muted); }
-  #camwrap.synthetic { aspect-ratio: auto; height: 44px; }
-  #camwrap { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); border-radius: 8px; overflow: hidden; }
+  #camwrap.synthetic { aspect-ratio: auto; height: 48px; }
+  #camwrap { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--line); }
   #cam { width: 100%; height: 100%; display: block; }
   #camnote { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: var(--muted); font-size: 13px; text-align: center; padding: 12px; }
-  #incidents { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; min-height: 0; }
-  .inc { background: var(--panel-2); border: 2px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+    color: var(--muted); font-size: 15px; text-align: center; padding: 12px; }
+  #incidents { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; min-height: 0; }
+  .inc { background: var(--panel-2); border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; }
   .inc.detected { border-color: var(--attention); animation: pulse 1s ease-in-out infinite alternate; }
-  .inc.active { border-color: var(--critical); background: #3a1416; }
-  .inc.closed { opacity: .45; }
-  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(255,176,32,.0); } to { box-shadow: 0 0 0 4px rgba(255,176,32,.35); } }
-  .inc .title { font-weight: 700; font-size: 15px; }
-  .inc .sub { color: var(--muted); font-size: 12px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
-  .inc .team { font-weight: 600; margin-bottom: 8px; color: var(--team); }
+  .inc.active { border-color: var(--critical); background: #3a0d16; box-shadow: 0 0 18px rgba(255, 59, 48, .35); }
+  .inc.closed { opacity: .5; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(255,176,32,.0); } to { box-shadow: 0 0 0 5px rgba(255,176,32,.4); } }
+  .inc .title { font-weight: 800; font-size: 19px; }
+  .inc .sub { color: var(--muted); font-size: 13px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+  .inc .team { font-weight: 700; font-size: 16px; margin-bottom: 8px; color: var(--team); }
   .inc .actions { display: flex; gap: 8px; }
-  .state { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .state { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
   .empty { color: var(--muted); padding: 8px 2px; }
-  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1px solid var(--line);
-    padding: 10px 14px; border-radius: 8px; display: none; }
+  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1px solid var(--violet);
+    padding: 10px 16px; border-radius: 10px; display: none; box-shadow: var(--glow); }
 </style>
 </head>
 <body>
 <header>
-  <h1>FESTPULSE CONTROL</h1>
+  <h1>FestPulse Control</h1>
   <span id="clock">--:--:--</span>
   <span class="pill" id="sim">SIMULATION</span>
   <span class="meta" id="where">–</span>
@@ -98,7 +116,7 @@
       <span><span class="dot" style="background:var(--critical)"></span>confirmed</span>
       <span><span class="dot" style="background:var(--team);border-radius:2px"></span>team</span>
       <span><span class="dot" style="background:var(--ok);border-radius:2px"></span>exit</span>
-      <span><span class="dot" style="background:var(--attention);opacity:.5;border-radius:2px"></span>density ≥ 2/m²</span>
+      <span><span class="dot" style="background:var(--attention);opacity:.6;border-radius:2px"></span>density ≥ 2/m²</span>
       <span>grid 5 m · north up</span>
     </div>
   </section>
@@ -294,24 +312,24 @@ function drawMap(s) {
   const k = Math.min(W / (bounds.x1 - bounds.x0), H / (bounds.y1 - bounds.y0));
   const ox = (W - k * (bounds.x1 - bounds.x0)) / 2, oy = (H - k * (bounds.y1 - bounds.y0)) / 2;
   const X = x => ox + k * (x - bounds.x0), Y = y => H - oy - k * (y - bounds.y0);   // north up
-  g.strokeStyle = "#1a2433"; g.lineWidth = 1;                                         // 5 m grid
+  g.strokeStyle = css("--grid"); g.lineWidth = 1;                                         // 5 m grid
   for (let x = Math.ceil(bounds.x0 / 5) * 5; x <= bounds.x1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
   for (let y = Math.ceil(bounds.y0 / 5) * 5; y <= bounds.y1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
   for (const d of s.density || []) {                                                  // people/m², 3x3 smoothed
     if (d.d < 2) continue;
-    g.fillStyle = d.d >= 4 ? css("--critical") + "55" : css("--attention") + "30";
+    g.fillStyle = d.d >= 4 ? css("--critical") + "88" : css("--attention") + "66";
     g.fillRect(X(d.x), Y(d.y + d.size), k * d.size, k * d.size);
   }
-  g.font = "600 12px system-ui, sans-serif";
+  g.font = "700 14px Inter, \"Segoe UI\", system-ui, sans-serif";
   if (site) {
     g.beginPath(); site.stage.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
     g.fillStyle = css("--stage") + "55"; g.fill(); g.strokeStyle = css("--stage"); g.lineWidth = 2; g.stroke();
     const sc = site.stage.reduce((a, [x, y]) => [a[0] + x / site.stage.length, a[1] + y / site.stage.length], [0, 0]);
-    g.fillStyle = "#d9d0ff"; g.textAlign = "center"; g.fillText("MAIN STAGE", X(sc[0]), Y(sc[1]) + 4);
+    g.fillStyle = "#e3d2ff"; g.textAlign = "center"; g.fillText("MAIN STAGE", X(sc[0]), Y(sc[1]) + 4);
     g.beginPath(); site.barrier.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
-    g.strokeStyle = "#9aa7b4"; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = "#c9bde6"; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
     const end = site.barrier[site.barrier.length - 1];
-    g.fillStyle = "#9aa7b4"; g.textAlign = "left"; g.fillText("barrier", X(end[0]) + 6, Y(end[1]) + 4);
+    g.fillStyle = "#c9bde6"; g.textAlign = "left"; g.fillText("barrier", X(end[0]) + 6, Y(end[1]) + 4);
     for (const e of site.exits) {
       g.fillStyle = css("--ok"); g.fillRect(X(e.at[0]) - 8, Y(e.at[1]) - 8, 16, 16);
       g.textAlign = "center"; g.fillText(e.name, X(e.at[0]), Y(e.at[1]) + 22);
@@ -325,7 +343,7 @@ function drawMap(s) {
     g.fillText(m.state === "incident" ? "pit · incident" : "pit", X(m.x), Y(m.y) + k * m.r + 14);
   }
   for (const p of s.people) {
-    g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 5 : 2.4, 0, 2 * Math.PI);
+    g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 6 : 2.8, 0, 2 * Math.PI);
     g.fillStyle = p.down ? css("--critical") : css("--person"); g.fill();
   }
   const open = s.incidents.filter(i => !CLOSED.includes(i.state));
@@ -336,12 +354,12 @@ function drawMap(s) {
     g.strokeStyle = css("--team"); g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
     const mx = X(ax) + (X(bx) - X(ax)) * 0.35, my = Y(ay) + (Y(by) - Y(ay)) * 0.35, label = fmtEta(r.eta_s);
     g.textAlign = "center"; const w = g.measureText(label).width + 10;
-    g.fillStyle = "rgba(11,15,20,.85)"; g.fillRect(mx - w / 2, my - 10, w, 18);
+    g.fillStyle = "rgba(12,6,20,.88)"; g.fillRect(mx - w / 2, my - 11, w, 20);
     g.fillStyle = css("--team"); g.fillText(label, mx, my + 3);
   }
   if (site) for (const t of site.teams) {
-    g.fillStyle = css("--team"); g.fillRect(X(t.x) - 7, Y(t.y) - 7, 14, 14);
-    g.fillStyle = "#0b0f14"; g.textAlign = "center";
+    g.fillStyle = css("--team"); g.fillRect(X(t.x) - 8, Y(t.y) - 8, 16, 16);
+    g.fillStyle = "#0c0614"; g.textAlign = "center";
     g.fillText(t.role[0].toUpperCase(), X(t.x), Y(t.y) + 4);
     g.fillStyle = css("--team"); g.fillText(t.name, X(t.x), Y(t.y) - 11);
   }
