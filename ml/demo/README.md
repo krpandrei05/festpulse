@@ -12,6 +12,41 @@ Other sources: `ml/demo/server.py contracts/dataset-sample --episode ep-0001` (U
 
 Live test without Unity: `ml/demo/feed_live.py contracts/dataset-sample ep-0001 /tmp/live --repeat 5` writes the sample's frames into `/tmp/live` at their recorded pace (frame first, then its label line), while `ml/demo/server.py --live /tmp/live` follows it.
 
+## Run it on Andrei's laptop (Windows, PowerShell, from the repo root)
+
+One-time setup (Python 3.12: central needs 3.11 or newer). For the RTX 4070, take the CUDA `torch` command from pytorch.org instead of the CPU one; the demo also runs on the CPU.
+
+```powershell
+git pull
+py -3.12 -m venv ml\.venv
+ml\.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+ml\.venv\Scripts\python -m pip install -e contracts/python -e "ml[yolo,demo]"
+ml\.venv\Scripts\python ml/scripts/fetch_weights.py ml/models/fp-person-det/0.1.0   # needs gh logged in
+```
+
+`fetch_weights.py` downloads `weights.pt` next to the card and checks its sha256; `--weights` points the server at another file.
+
+Check the chain without Unity (two terminals):
+
+```powershell
+ml\.venv\Scripts\python ml/demo/feed_live.py contracts/dataset-sample ep-0001 $env:TEMP\fp-live --repeat 5
+ml\.venv\Scripts\python ml/demo/server.py --live $env:TEMP\fp-live
+```
+
+Then open http://localhost:8765/ and click "Enable sound". People and the camera panel should appear within a few seconds.
+
+With Unity, give `--live` the **episode folder** the simulator writes while playing (the one with `episode.json` and `cams/`):
+
+```powershell
+ml\.venv\Scripts\python ml/demo/server.py --live <dataset>\episodes\<episode id> --audit $env:TEMP\fp-audit.jsonl
+```
+
+What the folder must look like for `--live` (decisions for the 12 Dec evening, `docs/handoff-s.md`):
+- `episode.json` exists before the server starts: the server reads the cameras from it;
+- for every frame, the JPG is written first, then its line in `cams/<sensor>/labels.jsonl`, flushed at once (a buffered writer delays every incident);
+- images every 2nd label frame (5 fps at 10 fps labels) on the demo cameras;
+- the fall goes across a fixed camera's view (the box-shape rule misses a body lying along the line of sight), and the person stays down for at least 10 s.
+
 ![control screen, synthetic scenario](control-screen.png)
 
 ![control screen on the Unity sample: camera panel with the detector's boxes](control-screen-images.png)
