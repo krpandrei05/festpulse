@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +14,7 @@ sys.path[:0] = [str(ROOT / "ml"), str(ROOT / "ml" / "scripts")]
 
 import run_pipeline as rp                                        # noqa: E402
 from demo.scenario import CROWD_FALL_T, FIGHT_T, PIT_FALL_T, write_demo  # noqa: E402
+from demo.site import DemoSite                                   # noqa: E402
 from demo.stage import CueStage                                  # noqa: E402
 
 from festpulse_ml.data.synth import SynthDataset                 # noqa: E402
@@ -39,8 +41,9 @@ def test_stage_offset_and_looping():
 def demo(tmp_path_factory):
     root, ep = write_demo(tmp_path_factory.mktemp("demo"))
     ds = SynthDataset(root)
-    p = rp.Pipeline(ds.episode(ep), {"c0": rp.label_detector()}, rp.DEFAULT_ANALYZERS,
-                    echo=lambda s: None, activities="cyclic-motion@1", stage=CueStage(CUES, 20.0))
+    p = rp.Pipeline(ds.episode(ep), {"c0": rp.label_detector(identities=True)}, rp.DEFAULT_ANALYZERS,
+                    echo=lambda s: None, activities="cyclic-motion@1", stage=CueStage(CUES, 20.0),
+                    oracle_ids=True)
     timeline = []
     for step in rp.replay(ds, ep, ["c0"], "labels"):
         p.feed(step)
@@ -72,7 +75,8 @@ def test_the_demo_raises_both_falls_the_fight_and_nothing_else(demo):
 def test_the_snapshot_has_people_down_and_the_stage(demo):
     p, _ = demo
     s = p.snapshot()
-    assert len(s["people"]) == 36 and sum(x["down"] for x in s["people"]) == 2
+    assert 280 <= len(s["people"]) <= 340 and sum(x["down"] for x in s["people"]) == 2
+    assert max(d["d"] for d in s["density"]) < 4                 # dense, but no density alarm
     assert s["stage"]["bpm"] == pytest.approx(131.3)
     json.dumps(s)                                                # plain JSON for the websocket
 
@@ -98,13 +102,16 @@ def test_the_server_serves_the_page_and_relays_commands(tmp_path):
     spec.loader.exec_module(srv)
     assert srv.page_response("/").status_code == 200 and srv.page_response("/ws") is None
     assert srv.page_response("/etc/passwd").status_code == 404
+    frame = next((ROOT / "contracts" / "dataset-sample").rglob("*.jpg"))
+    assert srv.page_response("/frame/c0", lambda s: frame if s == "c0" else None).status_code == 200
+    assert srv.page_response("/frame/c9", lambda s: None).status_code == 404
 
     root, ep = write_demo(tmp_path / "d")
     ds = SynthDataset(root)
 
     def make():
-        return rp.Pipeline(ds.episode(ep), {"c0": rp.label_detector()}, rp.DEFAULT_ANALYZERS,
-                           echo=lambda s: None, activities="cyclic-motion@1")
+        return rp.Pipeline(ds.episode(ep), {"c0": rp.label_detector(identities=True)}, rp.DEFAULT_ANALYZERS,
+                           echo=lambda s: None, activities="cyclic-motion@1", oracle_ids=True)
     runner = srv.Runner(make, lambda: rp.replay(ds, ep, ["c0"], "labels"), speed=0, loop=False)
     runner.thread.start()
     runner.thread.join()
@@ -119,8 +126,10 @@ def test_the_server_serves_the_page_and_relays_commands(tmp_path):
                 pass
             return state, m
 
+    site = DemoSite(ROOT / "ml" / "demo" / "site_demo.yaml", ROOT / "config" / "teams.yaml")
+
     async def main():
-        task = asyncio.create_task(srv.main_async(runner, "127.0.0.1", 8798))
+        task = asyncio.create_task(srv.main_async(runner, "127.0.0.1", 8798, site, simulation=True))
         await asyncio.sleep(0.3)
         try:
             return await asyncio.wait_for(client(), 5)
@@ -129,4 +138,48 @@ def test_the_server_serves_the_page_and_relays_commands(tmp_path):
 
     state, result = asyncio.run(main())
     assert state["type"] == "state" and len(state["incidents"]) == 3
+    assert state["simulation"] and state["clock"].startswith("23:31:") and state["site"]["exits"]
+    teams = [i["responder"]["team"] for i in state["incidents"]]
+    assert len(set(teams)) == 3                                  # one team per incident
     assert result["error"] is None and result["request"]["cmd"] == "confirm"
+
+
+SITE = ROOT / "ml" / "demo" / "site_demo.yaml"
+TEAMS = ROOT / "config" / "teams.yaml"
+
+
+def test_the_nearest_free_team_answers_and_a_crowd_slows_it():
+    site = DemoSite(SITE, TEAMS)
+    first = site.nearest("fallen_person", (-5.0, 30.0), "main-front")
+    assert (first.team_id, first.name) == ("medic-2", "Medic M2")
+    assert first.eta_s == pytest.approx(round(5.39 / 1.4))      # straight line, empty ground
+    second = site.nearest("fallen_person", (-5.0, 30.0), "main-front", busy={"medic-2"})
+    assert second.team_id == "medic-1"                           # mutual aid from another zone
+    assert site.nearest("fight", (0.0, 30.0), "main-front").team_id == "security-1"
+    assert site.nearest("unknown", (0.0, 0.0), "main-front") is None
+
+    class Grid:                                                  # 3 /m² everywhere: 4x slower
+        origin, cell_m, density = (-20.0, 0.0), 2.0, np.full((30, 30), 3.0)
+    slow = site.nearest("fallen_person", (-5.0, 30.0), "main-front", Grid())
+    assert slow.eta_s == pytest.approx(4 * 5.39 / 1.4, abs=1)
+
+
+def test_assign_serves_the_oldest_incident_first_one_team_each():
+    site = DemoSite(SITE, TEAMS)
+    incs = [{"id": "b", "type": "fallen_person", "x": -9.0, "y": 31.0, "t_first": 60.0},
+            {"id": "a", "type": "fallen_person", "x": 4.0, "y": 32.0, "t_first": 30.0}]
+    got = site.assign(incs, "main-front")
+    assert got["a"].team_id == "medic-2" and got["b"].team_id == "medic-1"
+
+
+def test_clock_and_moshpit_risk_for_the_screen():
+    site = DemoSite(SITE, TEAMS)
+    assert site.clock(0.0) == "23:30:00" and site.clock(1805.0) == "00:00:05" and site.clock(None) is None
+    spec = importlib.util.spec_from_file_location("demo_server2", ROOT / "ml" / "demo" / "server.py")
+    srv = importlib.util.module_from_spec(spec)
+    sys.modules["demo_server2"] = srv
+    spec.loader.exec_module(srv)
+    assert srv.festival_clock(65.0) == "23:31:05"
+    assert srv.moshpit_risk({"phase": "drop", "readiness": "maximum"}) == "maximum (drop window)"
+    assert srv.moshpit_risk({"phase": "breakdown", "readiness": "normal"}) == "normal (no drop near)"
+    assert srv.moshpit_risk(None) is None

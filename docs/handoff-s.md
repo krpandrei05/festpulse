@@ -11,6 +11,7 @@ Last updated 12 Dec 2026 (Phase 4, track S). Read with `docs/plan.md` (current p
 | #12 [S4] | Rule twins `lying-persistence@1`, `asym-motion@1`, `cyclic-motion@1`, registry `name@version`; < 50 ms per window on CPU. | `ml/festpulse_ml/rules/`, `ml/festpulse_ml/registry.py` |
 | #6 [S6] | Audio cue rule `audio-energy-onsets@1`, one CC-BY track with rule and hand cue files, rule-vs-hand gap. | `ml/festpulse_ml/rules/audio_energy_onsets.py`, `ml/scripts/cues.py`, `config/cues/`, results.md S6 |
 | #22 [S5] | Evaluation harness: analyzer vs. rule twin, alarms counted as the central raises them (§6.4, flow.py), recall / precision / time to detect / false alarms per hour on normal moshpits. | `ml/festpulse_ml/eval/analyzers.py`, `ml/scripts/eval_analyzers.py` |
+| #13 [A8] | Andrei's `intrusion-polygon@1` and `density-threshold@1`, reviewed by S: PR #28 approved and merged (`b9ec39b`, fixes in `e19c70f`: critical candidates on the critical cells, `areas` required, turbulence only from dense cells held 3 s). Not done, not blocking: review points d–g (sway-tolerant 10 s clock, gap boundary test, boundary tests, named level constants). | `ml/festpulse_ml/rules/` |
 
 ## Perception bridge and in-process runner (prototype, 12 Dec 2026 afternoon)
 
@@ -30,6 +31,15 @@ Last updated 12 Dec 2026 (Phase 4, track S). Read with `docs/plan.md` (current p
 8. **Control screen location.** `ml/demo/` (server + page, `ml/demo/README.md`) is a stopgap Control screen; S asked to move it to `apps/control/`. Until Andrei agrees it stays in `ml/demo/`.
 9. **density-threshold@1 near a normal moshpit** (S's check, 12 Dec, ground-level simulation with the runner's ground map, `ml/tests/test_ground_map.py`): a circle or push pit in a crowd at 4.5-5/m² is never critical; the turbulence path never fired, even with neighbouring edge cells pushed in opposite directions. What does fire: the *sustained* path, when the pit's edge is at 5.5-6/m² for 10 s (pit pushes the front rows together). Proposal, not implemented (A's rule): within the radius + 2 m of a moshpit that cyclic-motion reports as `normal`, sustained density alone gives `attention` (level 2) with `evidence.near_normal_moshpit = 1`; it goes critical if the pit turns `incident`, if the density passes 6/m², or after 30 s. Turbulence and everything away from the pit stay as they are. Location-bound, not stage-bound (a drop alone never lowers a level, DD §9.3). Needs activities to reach zone analyzers (question 4).
 
+### Decisions for the 12 Dec evening demo (S, 12 Dec 2026, 16:30)
+
+Taken by S while questions 1, 3, 4 and 8 wait for Andrei; they hold until 20:00 unless he objects.
+- **Live frames through a folder** (question 1): Unity writes a §11 episode folder while playing (each frame JPG first, then its `labels.jsonl` line, flushed), and `run_pipeline.py --live` / `ml/demo/server.py --live` follow it. No MQTT frame source tonight.
+- **The screen stays `ml/demo/`** (questions 3 and 8): the runner feeds it in-process over its websocket; no `incidents.jsonl` feed and no move to `apps/control/` tonight.
+- **Activities go straight to the screen** (question 4): the demo server runs `cyclic-motion@1` directly for the moshpit state, beside central's `AnalyzerHost`; central does not forward activities yet.
+- **MQTT (#9 [A6], the MQTT part of #14 [A9]) and `apps/` (#20 [A15], #21 [A16]) come after 20:00.** The 20:00 chain is Unity live folder -> perception bridge -> rule twins -> `IncidentFlow` (in-process) -> `ml/demo/`.
+- How to run it on Andrei's laptop: `ml/demo/README.md`.
+
 ## Notes on #6 [S6] audio cues (closed)
 
 - One track only, by decision of S (12 Dec 2026): enough for the demo; the ticket's 2–3 tracks were reduced to one. Track `techno-festival` ("Techno Festival Vol. 2", Sascha Ende, CC BY 4.0). Rule finds 3 of 4 hand drops, 1 extra (results.md S6). The hand file checks drops only; build-ups and breakdowns are the rule's, unchecked.
@@ -47,7 +57,6 @@ Last updated 12 Dec 2026 (Phase 4, track S). Read with `docs/plan.md` (current p
 
 - #8 [A5] fallen-person clips and #17 [A12] fight / moshpit episodes: needed before the harness gives G3 numbers (#25 [S9], #26 [S10]).
 - #7 [A4] fp-synth at scale: needed for G2 (#24 [S8]).
-- #13 [A8] PR #28 (intrusion-polygon, density-threshold): my review asked for changes (critical location, `areas=` no-op, turbulence false positives, tests).
 
 ## Open, not started
 
