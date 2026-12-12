@@ -8,6 +8,7 @@ ML for FestPulse, owned by Solomon (S), the teammate. Interfaces: `docs/architec
 python3 -m venv ml/.venv
 ml/.venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 ml/.venv/bin/pip install -e "ml[yolo,dev]"
+ml/.venv/bin/pip install -e contracts/python    # fp_contracts: shared types (architecture §12)
 cd ml && .venv/bin/pytest
 ```
 
