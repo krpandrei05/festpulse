@@ -4,17 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FestPulse Control (demo)</title>
+<script>  // theme from the URL: ?theme=green (default) or ?theme=magenta
+  document.documentElement.dataset.theme =
+    new URLSearchParams(location.search).get("theme") === "magenta" ? "magenta" : "green";
+</script>
 <style>
-  /* Night-festival theme, inspired by the festival's colours (no official logos or fonts).
-     Violet and magenta are decoration only; status keeps its own colours:
-     red = critical, amber = attention, green = ok / resolved, cyan = teams. */
+  /* Night-festival themes, inspired by the festival's colours (no official logos or fonts).
+     ?theme=green (default): violet + lime; ?theme=magenta: violet + magenta.
+     The accent (lime or magenta) is brand only, never a status. Status keeps its own colours:
+     red = critical, amber = attention, ok = a cool mint (green theme) that always comes with
+     a word or a check mark, teams = blue / cyan. */
   :root {
     --bg: #0c0614; --panel: #150b24; --panel-2: #1e1233; --line: #3a2660; --grid: #2a1b45;
-    --text: #f4efff; --muted: #b3a6d1;
-    --violet: #9b5cff; --magenta: #e040fb; --cyan: #22e4ff;
-    --critical: #ff3b30; --attention: #ffb020; --info: #22e4ff; --ok: #2fe38c;
-    --person: #f4efff; --stage: #9b5cff; --team: #22e4ff;
-    --glow: 0 0 0 1px rgba(155, 92, 255, .18), 0 0 26px rgba(155, 92, 255, .14);
+    --text: #f4efff; --muted: #b3a6d1; --violet: #9b5cff;
+    --accent: #b6ff3b; --accent-rgb: 182, 255, 59; --glow-rgb: 182, 255, 59;
+    --edge: rgba(182, 255, 59, .45); --title-from: #b98cff; --bar-to: #b6ff3b;
+    --critical: #ff3b30; --attention: #ffb020; --ok: #3ee8c0; --ok-bg: #0b3330;
+    --info: #4aa8ff; --person: #f4efff; --stage: #9b5cff; --team: #4aa8ff;
+    --glow: 0 0 0 1px rgba(var(--glow-rgb), .16), 0 0 26px rgba(var(--glow-rgb), .14);
+  }
+  :root[data-theme="magenta"] {
+    --accent: #e040fb; --accent-rgb: 224, 64, 251; --glow-rgb: 155, 92, 255;
+    --edge: #3a2660; --bar-to: #22e4ff;
+    --ok: #2fe38c; --ok-bg: #0f3324; --info: #22e4ff; --team: #22e4ff;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; color: var(--text); overflow: hidden;
@@ -23,11 +35,15 @@
     font: 16px/1.4 "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
   header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; height: 64px;
     border-bottom: 1px solid var(--line); background: rgba(21, 11, 36, .92);
-    box-shadow: 0 1px 0 rgba(224, 64, 251, .25), 0 8px 30px rgba(0, 0, 0, .35); }
+    box-shadow: 0 1px 0 rgba(var(--accent-rgb), .30), 0 8px 30px rgba(0, 0, 0, .35); }
   header h1 { font-size: 24px; margin: 0; font-weight: 800; letter-spacing: .01em;
-    background: linear-gradient(90deg, #b98cff 0%, var(--violet) 40%, var(--magenta) 100%);
+    background: linear-gradient(90deg, var(--title-from) 0%, var(--violet) 40%, var(--accent) 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 0 10px rgba(224, 64, 251, .35)); }
+    filter: drop-shadow(0 0 10px rgba(var(--accent-rgb), .35)); }
+  /* violet to lime through blue (oklch), not through grey */
+  :root[data-theme="green"] header h1 {
+    background: linear-gradient(90deg in oklch shorter hue, var(--violet) 0%, var(--accent) 100%);
+    -webkit-background-clip: text; background-clip: text; }
   header .meta { color: var(--muted); font-size: 15px; }
   #clock { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   header .spacer { flex: 1; }
@@ -39,10 +55,12 @@
   #sim { display: none; background: rgba(155, 92, 255, .22); color: #e3d2ff; border-color: var(--violet); }
   button { font: inherit; font-size: 15px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
     border-radius: 10px; padding: 8px 16px; cursor: pointer; min-height: 40px; }
-  button:hover { border-color: var(--violet); box-shadow: 0 0 12px rgba(155, 92, 255, .3); }
-  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button:hover { border-color: var(--accent); box-shadow: 0 0 12px rgba(var(--accent-rgb), .3); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 800; }
-  button.ok { background: #0f3324; border-color: var(--ok); color: var(--ok); font-weight: 700; }
+  button.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 700; }
+  /* ok is never colour alone: a check mark goes with it */
+  button.ok::before, #mosh.normal::before, .pill.on::before { content: "✓ "; }
   #banner { display: none; align-items: center; gap: 16px; padding: 10px 18px; height: 56px;
     background: var(--critical); color: #fff; font-weight: 800; font-size: 19px; }
   #banner.show { display: flex; animation: flash 1s ease-in-out infinite alternate; }
@@ -52,7 +70,7 @@
   main { display: grid; grid-template-columns: 1fr 450px; gap: 14px; padding: 14px; height: calc(100% - 64px); }
   body.has-banner main { height: calc(100% - 64px - 56px); }
   .panel { background: linear-gradient(180deg, rgba(30, 18, 51, .96), rgba(21, 11, 36, .96));
-    border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--glow); }
+    border: 1px solid var(--edge); border-radius: 16px; box-shadow: var(--glow); }
   #mapwrap { position: relative; min-height: 0;
     background: radial-gradient(circle at 50% 35%, #1b0f30 0%, #0e0719 75%); }
   #map { width: 100%; height: 100%; display: block; border-radius: 16px; }
@@ -66,8 +84,8 @@
   .big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .bar { height: 7px; background: var(--panel-2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
-  .bar > div { height: 100%; background: linear-gradient(90deg, var(--violet), var(--cyan)); width: 0;
-    box-shadow: 0 0 10px rgba(34, 228, 255, .5); }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--violet), var(--bar-to)); width: 0;
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), .45); }
   #risk { margin-top: 8px; font-weight: 800; font-size: 17px; }
   #mosh { font-size: 21px; font-weight: 800; }
   #mosh.normal { color: var(--ok); } #mosh.incident { color: var(--critical); } #mosh.none { color: var(--muted); }
@@ -89,7 +107,7 @@
   .inc .actions { display: flex; gap: 8px; }
   .state { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
   .empty { color: var(--muted); padding: 8px 2px; }
-  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1px solid var(--violet);
+  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1px solid var(--accent);
     padding: 10px 16px; border-radius: 10px; display: none; box-shadow: var(--glow); }
 </style>
 </head>
