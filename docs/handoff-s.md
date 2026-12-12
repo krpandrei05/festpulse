@@ -7,10 +7,26 @@ Last updated 12 Dec 2026 (Phase 4, track S). Read with `docs/plan.md` (current p
 | Ticket | What | Where |
 |:---|:---|:---|
 | #4 [S1] | `fp-person-det` 0.1.0: yolo11n fine-tuned on VisDrone person, 640, 40 epochs, `last.pt`. AP50 0.502 at 640, 0.658 at 1280 (G0: 0.168 / 0.385). Release `fp-person-det-0.1.0`, sha256 in the card. | `ml/models/fp-person-det/0.1.0/card.yaml`, `ml/scripts/fetch_weights.py`, `ml/notebooks/finetune_visdrone_colab.ipynb`, results.md S1 |
-| #11 [S3] | Rule twins `lying-persistence@1`, `asym-motion@1`, `cyclic-motion@1`, registry `name@version`; < 50 ms per window on CPU. | `ml/festpulse_ml/rules/`, `ml/festpulse_ml/registry.py` |
-| #12 [S4] | §11 dataset loaders: `SynthDataset`, YOLO export (`person`, `person_down`), label windows with edge-like noise. | `ml/festpulse_ml/data/synth*.py`, `ml/scripts/build_synth_yolo.py` |
+| #11 [S3] | §11 dataset loaders: `SynthDataset`, YOLO export (`person`, `person_down`), label windows with edge-like noise. | `ml/festpulse_ml/data/synth*.py`, `ml/scripts/build_synth_yolo.py` |
+| #12 [S4] | Rule twins `lying-persistence@1`, `asym-motion@1`, `cyclic-motion@1`, registry `name@version`; < 50 ms per window on CPU. | `ml/festpulse_ml/rules/`, `ml/festpulse_ml/registry.py` |
 | #6 [S6] | Audio cue rule `audio-energy-onsets@1`, one CC-BY track with rule and hand cue files, rule-vs-hand gap. | `ml/festpulse_ml/rules/audio_energy_onsets.py`, `ml/scripts/cues.py`, `config/cues/`, results.md S6 |
 | #22 [S5] | Evaluation harness: analyzer vs. rule twin, alarms counted as the central raises them (§6.4, flow.py), recall / precision / time to detect / false alarms per hour on normal moshpits. | `ml/festpulse_ml/eval/analyzers.py`, `ml/scripts/eval_analyzers.py` |
+
+## Perception bridge and in-process runner (prototype, 12 Dec 2026 afternoon)
+
+- G1 on the sample (results.md G1): fp-person-det 0.1.0 sees Unity's people (97% fixed at 640, 98% drone at 1280); COCO pose sees almost nobody at these sizes, so no keypoints.
+- `festpulse_ml/perception/`: image -> detector -> ByteTrack -> person_down from box shape (`PostureRule`, thresholds configurable) -> ground point + sigma -> `FrameObs`. Blind spot: a body lying along a fixed camera's line of sight is not marked down; the demo fall must be across the view.
+- `ml/scripts/run_pipeline.py`: episode (replay from images or labels, or `--live` folder) -> bridge -> SensorWindows -> rule twins in Andrei's `AnalyzerHost` -> `IncidentFlow`, in one process, `services/central` used read-only as a library. Prints incidents and alerts; `--audit` writes the audit log. A synthetic fall at t = 4 s is raised at t = 10.5 s.
+
+### Questions for Andrei (runner, before 20:00)
+
+1. **Live frame format.** `--live` follows a §11 episode folder as it is written (labels.jsonl lines appended, each frame JPG written before its line). Can the simulator export that way while playing, or will frames only come over MQTT (§7.4 envelope)? If MQTT: which topic, and does each frame carry `ts`, intrinsics and pose? Then the runner gets an MQTT frame source.
+2. **Where perception runs.** Is the plan that `services/edge` wraps `festpulse_ml.perception.bridge.Perception`, one per sensor and one sensor per process (Ultralytics' track-id counter is process-wide)? Local detector or the inference service for the demo?
+3. **Output to the screen.** What does the Control app read for the 20:00 demo: central over MQTT (§7.6 topics), or would an `incidents.jsonl` / alerts feed written by the runner be enough as a stopgap?
+4. **Moshpit activities.** `AnalyzerHost.run` keeps only `candidates`; `cyclic-motion@1`'s `ActivityOut` (normal / incident moshpit) is dropped. Where should activities go (topic, field), and should a moshpit in state `incident` become a candidate?
+5. **Site and zones.** No `config/site.yaml` yet (#3); the runner builds a one-zone site from `episode.zone`, and every track goes to that zone (no footprint split).
+6. **Fall scenario (#8).** The body must fall across the fixed camera's view (box-shape rule), stay down at least 5 s (lying-persistence) and be in an image frame often enough: `image_every` 2 (5 fps at 10 fps labels) rather than the default 5 for the demo cameras.
+7. **Commands.** Should the demo runner confirm incidents on its own (as Control would) so field alerts appear, or is that the Control app's job only?
 
 ## Notes on #6 [S6] audio cues (closed)
 
