@@ -183,3 +183,24 @@ def test_clock_and_moshpit_risk_for_the_screen():
     assert srv.moshpit_risk({"phase": "drop", "readiness": "maximum"}) == "maximum (drop window)"
     assert srv.moshpit_risk({"phase": "breakdown", "readiness": "normal"}) == "normal (no drop near)"
     assert srv.moshpit_risk(None) is None
+
+
+def test_motion_analyzers_run_only_on_drone_cameras_by_default(tmp_path):
+    from festpulse_ml.data.synth_writer import write_dataset
+    import math as m
+    from demo.scenario import drone_camera
+    fighters = {1: lambda t: (0.5 * m.sin(8 * t), 29 + 0.4 * m.cos(10 * t), "upright"),
+                2: lambda t: (0.8 + 0.5 * m.sin(8 * t + 1), 29.3 + 0.4 * m.cos(10 * t + 2), "upright")}
+    cam = {**drone_camera(), "kind": "fixed"}                                     # same view, fixed kind
+    write_dataset(tmp_path, {"f": (fighters, [])}, duration_s=8.0, fps=5.0, camera=cam)
+    ds = SynthDataset(tmp_path)
+
+    def run(kinds):
+        p = rp.Pipeline(ds.episode("f"), {"c0": rp.label_detector(identities=True)}, rp.DEFAULT_ANALYZERS,
+                        echo=lambda s: None, oracle_ids=True, motion_kinds=kinds)
+        for step in rp.replay(ds, "f", ["c0"], "labels"):
+            p.feed(step)
+        return dict(p.candidates)
+
+    assert ("asym-motion@1", "fight") not in run(rp.MOTION_KINDS)
+    assert ("asym-motion@1", "fight") in run(None)
