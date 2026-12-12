@@ -174,6 +174,18 @@
   .closed summary:hover { color: var(--text); }
   .closed .row { display: flex; justify-content: space-between; padding: 4px 16px; font-size: var(--t-xs); color: var(--muted); }
   .closed .row:last-child { padding-bottom: 12px; }
+  /* overlay: a drone's full frame, or the replay of the last 10 s */
+  #overlay { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+    background: rgba(5, 9, 26, .82); padding: 32px; }
+  #overlay.show { display: flex; }
+  #overlay .sheet { width: min(1440px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 16px; }
+  #overlay .ohead { display: flex; align-items: baseline; gap: 16px; }
+  #overlay .ohead h2 { font-size: var(--t-m); font-weight: 700; }
+  #overlay .ohead .spacer { flex: 1; }
+  #overlay canvas { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 160px); background: #050A1C;
+    border-radius: 4px; display: block; object-fit: contain; }
+  button.replay { min-height: 32px; padding: 0 10px; font-size: var(--t-xs); align-self: flex-start; margin-top: 8px; }
   #toast { position: fixed; right: 16px; bottom: 16px; padding: 12px 16px; border-radius: 6px; display: none;
     background: var(--raised); border: 1px solid var(--line-strong); }
 
@@ -235,6 +247,10 @@
     <div id="queue"><div class="empty">No incidents. New ones appear here first.</div></div>
   </section>
 </main>
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="otitle">
+  <div class="sheet"><div class="ohead"><h2 id="otitle"></h2><span id="osub" class="muted small"></span>
+    <span class="spacer"></span><button id="oagain" hidden>Replay again</button><button id="oclose">Close (Esc)</button></div>
+    <canvas id="ocanvas"></canvas></div></div>
 <div id="toast" role="status"></div>
 <script>
 "use strict";
@@ -258,7 +274,7 @@ function connect() {
   ws.onclose = () => { connected = false; renderMode(); setTimeout(connect, 1000); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.type === "state") { state = m; render(); }
+    if (m.type === "state") { state = m; keepState(m); render(); }
     else if (m.type === "result") toast(m.error ? `Rejected: ${m.error}` : `${m.request.cmd} sent`);
   };
 }
@@ -364,7 +380,8 @@ function renderStrip(s) {
         <span class="stats"></span></div>
         <div class="img"><canvas class="frame"></canvas><canvas class="boxes"></canvas><div class="note"></div>
         <span class="chip critical onimg"></span></div>`;
-      el.onclick = () => { selected = c.sensor; render(); };
+      el.onclick = () => { selected = c.sensor; render(); openDrone(c.sensor); };
+      el.onkeydown = e => { if (e.key === "Enter") el.onclick(); };
       strip.appendChild(el);
       t = tiles[c.sensor] = { el, img: null, cam: null, key: null, view: null };
     }
@@ -385,7 +402,7 @@ function renderStrip(s) {
     const key = `${c.sensor}:${c.frame_id}`;
     if (t.key !== key) {
       t.key = key; const img = new Image();
-      img.onload = () => { t.img = img; t.cam = c; drawTile(t); };
+      img.onload = () => { t.img = img; t.cam = c; drawTile(t); keepFrame(c, img); };
       img.src = `/frame/${encodeURIComponent(c.sensor)}?f=${c.frame_id}`;
     }
   }
@@ -454,12 +471,14 @@ function renderQueue(s) {
     d.innerHTML = `<div class="top">${stateChip}${levelChip}<span class="age">${i.t_first != null ? fmtAgo(s.t - i.t_first) : ""}</span></div>
       <div class="what"><div class="title">${esc(TYPE[i.type] || i.type)}</div>
         <div class="place">${esc(i.place || s.zone)}</div></div>
-      <div class="body">${crop}<dl class="facts">${seenBy}
+      <div class="body">${crop}<div><dl class="facts">${seenBy}
         <dt>Sources</dt><dd>${esc(i.sources.join(", "))}</dd>
-        <dt>Raised by</dt><dd>${esc(i.raised_by.replace(/_/g, " "))}</dd></dl></div>
+        <dt>Raised by</dt><dd>${esc(i.raised_by.replace(/_/g, " "))}</dd></dl>
+        <button class="replay">▶ Replay last 10 s</button></div></div>
       ${team}<div class="actions"></div>`;
     const mv = d.querySelector(".mapview canvas");
-    if (mv) drawMapView(mv, s, i);
+    if (mv) drawMapView(mv, s.people, i);
+    d.querySelector(".replay").onclick = () => openReplay(i);
     const act = d.querySelector(".actions");
     const btn = (label, cls, cmd) => { const b = document.createElement("button"); b.textContent = label;
       if (cls) b.className = cls; b.onclick = () => send(cmd, i.id); act.appendChild(b); };
@@ -478,22 +497,93 @@ function renderQueue(s) {
 
 // a thumbnail of the map around an incident, for cards with no camera image (synthetic source):
 // 8 m across, north up, people as dots, people down in red, the incident's ring in its state colour
-function drawMapView(cv, s, inc) {
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 128, H = cv.clientHeight || 128, span = 8;
+function drawMapView(cv, people, inc, span = 8) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 128, H = cv.clientHeight || 128;
   cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const k = W / span, X = x => W / 2 + (x - inc.x) * k, Y = y => H / 2 - (y - inc.y) * k;
+  const k = Math.min(W, H) / span, X = x => W / 2 + (x - inc.x) * k, Y = y => H / 2 - (y - inc.y) * k;
   g.fillStyle = css("--bg"); g.fillRect(0, 0, W, H);
-  for (const p of s.people) {
+  for (const p of people) {
     const px = X(p.x), py = Y(p.y);
     if (px < -8 || px > W + 8 || py < -8 || py > H + 8) continue;
-    g.beginPath(); g.arc(px, py, p.down ? 5 : 2.5, 0, 2 * Math.PI);
+    const r = Math.min(6, Math.max(2.5, k * 0.12));                     // bigger dots in the big view
+    g.beginPath(); g.arc(px, py, p.down ? 2 * r : r, 0, 2 * Math.PI);
     g.fillStyle = p.down ? css("--critical") : css("--text"); g.fill();
     if (p.down) { g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke(); }
   }
   g.beginPath(); g.arc(W / 2, H / 2, Math.max(14, k * Math.max(inc.sigma, 1.2)), 0, 2 * Math.PI);
   g.strokeStyle = inc.state === "detected" ? css("--attention") : css("--critical");
   g.lineWidth = inc.state === "detected" ? 2.5 : 4; g.stroke();
+}
+
+// --- overlay: a drone's full frame (live), or the last 10 s replayed -------------------------
+// The page keeps what it has already received: the last ~11 s of frames per drone and of states.
+const KEEP_MS = 11000, frames = {}, states = [];
+function keepFrame(cam, img) {
+  const q = frames[cam.sensor] = frames[cam.sensor] || [], now = performance.now();
+  q.push({ at: now, img, cam });
+  while (q.length && now - q[0].at > KEEP_MS) q.shift();
+  if (overlay.mode === "drone" && overlay.sensor === cam.sensor) drawFrame(cam, img);
+}
+function keepState(s) {
+  const now = performance.now();
+  states.push({ at: now, people: s.people });
+  while (states.length && now - states[0].at > KEEP_MS) states.shift();
+}
+const overlay = { mode: null, sensor: null, timer: null };
+function showOverlay(title, sub) {
+  $("otitle").textContent = title; $("osub").textContent = sub;
+  overlay.back = document.activeElement; $("overlay").classList.add("show"); $("oclose").focus();
+}
+function closeOverlay() {
+  cancelAnimationFrame(overlay.timer); overlay.mode = null; $("overlay").classList.remove("show");
+  $("oagain").hidden = true; overlay.back && overlay.back.focus && overlay.back.focus();
+}
+$("oclose").onclick = closeOverlay;
+$("overlay").onclick = e => { if (e.target.id === "overlay") closeOverlay(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && overlay.mode) closeOverlay(); });
+// the full frame with every box, no crop
+function drawFrame(cam, img, ring = null) {
+  const cv = $("ocanvas"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const k = Math.min(W / cam.width, H / cam.height), ox = (W - cam.width * k) / 2, oy = (H - cam.height * k) / 2;
+  g.filter = (cam.modality || "").toLowerCase() === "thermal" ? "grayscale(1) contrast(1.15)" : "none";
+  g.drawImage(img, ox, oy, cam.width * k, cam.height * k); g.filter = "none";
+  for (const [x1, y1, x2, y2, down] of cam.boxes) {
+    g.strokeStyle = down ? css("--critical") : css("--text"); g.lineWidth = down ? 3 : 1.5; g.globalAlpha = down ? 1 : .85;
+    g.strokeRect(ox + x1 * k - 2, oy + y1 * k - 2, (x2 - x1) * k + 4, (y2 - y1) * k + 4);
+  }
+  g.globalAlpha = 1;
+  if (ring) { g.strokeStyle = css("--attention"); g.lineWidth = 4; g.strokeRect(...ring); }
+}
+function openDrone(sensor) {
+  const t = tiles[sensor]; if (!t || !t.img || !t.cam) return;
+  overlay.mode = "drone"; overlay.sensor = sensor;
+  showOverlay(t.cam.name || sensor, "Live frame, every detection boxed");
+  drawFrame(t.cam, t.img);
+}
+// replay: the drone's frames if the page has them for this incident's camera, else the map around it
+function openReplay(inc) {
+  const sensor = [inc.crop && inc.crop.sensor, ...inc.sources].find(x => x && frames[x] && frames[x].length > 1);
+  const clip = sensor ? frames[sensor].slice() : states.slice();
+  if (clip.length < 2) { toast("Nothing to replay yet: the page keeps only what it received in the last 10 s"); return; }
+  overlay.mode = "replay"; overlay.sensor = null;
+  const cam = sensor && (state.cameras || []).find(c => c.sensor === sensor);
+  showOverlay(`Replay: ${TYPE[inc.type] || inc.type}`, sensor ? `${cam ? cam.name : sensor}, last 10 s` : "Map around the incident, last 10 s");
+  const play = () => {
+    $("oagain").hidden = true;
+    const t0 = performance.now(), base = clip[0].at, end = clip[clip.length - 1].at - base;
+    const step = () => {
+      if (overlay.mode !== "replay") return;
+      const el = performance.now() - t0, f = clip.filter(c => c.at - base <= el).pop() || clip[0];
+      if (sensor) drawFrame(f.cam, f.img);
+      else drawMapView($("ocanvas"), f.people, inc, 16);
+      if (el < end) overlay.timer = requestAnimationFrame(step); else $("oagain").hidden = false;
+    };
+    step();
+  };
+  $("oagain").onclick = play; play();
 }
 
 // --- map ----------------------------------------------------------------------------------
