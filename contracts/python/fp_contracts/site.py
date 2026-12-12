@@ -90,6 +90,12 @@ class _SensorFile(_Frozen):
     sensors: list[Sensor]
 
 
+class Fence(_Frozen):
+    id: str
+    kind: str  # perimeter | barrier
+    line: list[Point]  # open polyline
+
+
 class Site(_Frozen):
     geo_origin: GeoPoint
     bounds: tuple[float, float, float, float]  # x_min, y_min, x_max, y_max
@@ -97,6 +103,7 @@ class Site(_Frozen):
     zones: list[Zone]
     stages: list[Stage] = []
     restricted_areas: list[RestrictedArea] = []
+    fences: list[Fence] = []
     walkable: Walkable = Walkable()
     landmarks: list[Landmark] = []
 
@@ -176,6 +183,12 @@ def _problems(site: Site):
             yield f"{item.id}: the polygon crosses itself"
         if not all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in item.polygon):
             yield f"{item.id}: polygon point outside bounds"
+
+    for fence in site.fences:
+        if len(fence.line) < 2:
+            yield f"{fence.id}: a fence line needs at least 2 points"
+        if not all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in fence.line):
+            yield f"{fence.id}: fence point outside bounds"
 
     zones = {z.id: z for z in site.zones}
     stages = {s.id for s in site.stages}

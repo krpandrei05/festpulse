@@ -31,6 +31,10 @@ def test_gps_points_convert_to_metres_from_the_origin_and_back(site, case):
     assert site.to_geo(*case["xy"]) == pytest.approx((case["lat"], case["lon"]), abs=2e-7)
 
 
+def test_fences_are_open_lines(site):
+    assert [(f.id, f.kind, f.line) for f in site.fences] == [("pit-barrier", "barrier", [(10, 9), (40, 9)])]
+
+
 INVALID = sorted((FIXTURES / "invalid").glob("*.yaml"))
 
 

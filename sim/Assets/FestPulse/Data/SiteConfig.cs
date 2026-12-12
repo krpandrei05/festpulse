@@ -54,6 +54,13 @@ namespace FestPulse.Sim.Data
         public string Kind { get; set; }
     }
 
+    public sealed class Fence
+    {
+        public string Id { get; set; }
+        public string Kind { get; set; }          // perimeter | barrier
+        public List<double[]> Line { get; set; }  // open polyline
+    }
+
     public sealed class Walkable
     {
         public List<Obstacle> Obstacles { get; set; } = new List<Obstacle>();
@@ -88,6 +95,7 @@ namespace FestPulse.Sim.Data
         public List<SiteZone> Zones { get; set; }
         public List<SiteStage> Stages { get; set; } = new List<SiteStage>();
         public List<RestrictedArea> RestrictedAreas { get; set; } = new List<RestrictedArea>();
+        public List<Fence> Fences { get; set; } = new List<Fence>();
         public Walkable Walkable { get; set; } = new Walkable();
         public List<Landmark> Landmarks { get; set; } = new List<Landmark>();
 
@@ -149,6 +157,14 @@ namespace FestPulse.Sim.Data
                 }
                 if (CrossesItself(item.Polygon)) yield return $"{item.Id}: the polygon crosses itself";
                 if (!item.Polygon.All(p => InBounds(p[0], p[1]))) yield return $"{item.Id}: polygon point outside bounds";
+            }
+
+            foreach (var fence in Fences)
+            {
+                if (fence.Line == null || fence.Line.Count < 2 || fence.Line.Any(p => p.Length != 2))
+                    yield return $"{fence.Id}: a fence line needs at least 2 points";
+                else if (!fence.Line.All(p => InBounds(p[0], p[1])))
+                    yield return $"{fence.Id}: fence point outside bounds";
             }
 
             var zones = new Dictionary<string, SiteZone>();
