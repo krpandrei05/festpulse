@@ -139,7 +139,8 @@ namespace FestPulse.Sim.Data
             }
             x1 = Mathf.Clamp(x1, 0f, cam.Width); x2 = Mathf.Clamp(x2, 0f, cam.Width);
             y1 = Mathf.Clamp(y1, 0f, cam.Height); y2 = Mathf.Clamp(y2, 0f, cam.Height);
-            if (x2 <= x1 || y2 <= y1) return null;
+            // Under 1 px on a side the box is a sliver at the image edge (it can round to zero width).
+            if (x2 - x1 < 1f || y2 - y1 < 1f) return null;
 
             float[] head = cam.TryProject(p.HeadCenter, out var hp) ? new[] { hp.x, hp.y } : null;
 
