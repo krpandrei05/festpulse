@@ -38,6 +38,14 @@ On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a not
 
 Thresholds are constructor parameters: `load("lying-persistence@1", min_down_s=8.0)`. To add an analyzer, add one line to `ENTRIES` in `festpulse_ml/registry.py`.
 
+## Evaluating analyzers (S5, gate G3)
+
+```bash
+ml/.venv/bin/python ml/scripts/eval_analyzers.py <dataset> --analyzers fallen-person-tcn@0.2,lying-persistence@1
+```
+
+Runs each analyzer at 2 Hz on label windows (`label_windows`, edge-like noise), turns candidates into alarms with the central's raising rule (same type within 5 m, gaps ≤ 2.5 s, raised after 1 s, as `services/central`), and prints per incident type: events, detected, recall, alarms, precision, median time to detect, false alarms per hour overall and on episodes with a normal moshpit (the main metric, DD §8). A moshpit analyzer is scored on its `incident` activities. `--jsonl` keeps every row for `docs/results.md`.
+
 ## Models and weights
 
 Each delivered model lives in `ml/models/<name>/<version>/`: `card.yaml` (`docs/architecture.md` §12) is committed, the weights are git-ignored and attached to a GitHub release. From the repo root, with `gh` logged in:
