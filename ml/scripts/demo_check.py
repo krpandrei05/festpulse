@@ -1,0 +1,196 @@
+"""One number sheet for the live demo: every Unity recording through the live chain.
+
+    ml/.venv/bin/python ml/scripts/demo_check.py <recording> [<recording> ...]
+    ml/.venv/bin/python ml/scripts/demo_check.py --sets ml/scripts/demo_sets.yaml --save after.json --baseline before.json
+
+A recording is an episode folder (…/episodes/ep-live, with episode.json and cams/) or a
+dataset root holding episodes/. Each episode runs as `ml/demo/server.py --live` runs it:
+images through fp-person-det (1280 for kind "drone", 640 otherwise), ByteTrack, the
+bridge, the runner's analyzers and central's flow. Its episode.json events are the truth:
+
+- a fall / fight is caught when an incident of its type starts within `--fall-s` /
+  `--fight-s` of the event's start and within `--near-m` of the people in it;
+- every other incident is false: per minute of recording, and fights per 10 minutes.
+
+`--sets` names sets of recordings (tune on one, check on another): {set: [paths]}.
+`--baseline` compares with a saved run and exits 1 when any figure got worse: nothing
+goes to main if a figure drops.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE)]
+
+import run_pipeline as rp                                        # noqa: E402
+
+from festpulse_ml.data.synth import SynthDataset                 # noqa: E402
+from festpulse_ml.perception.posture import PostureRule          # noqa: E402
+
+LIVE_ANALYZERS = rp.DEFAULT_ANALYZERS
+
+
+@dataclass
+class Result:
+    episode: str
+    minutes: float
+    falls: list = field(default_factory=list)      # (t_start, latency_s | None)
+    fights: list = field(default_factory=list)
+    false: list = field(default_factory=list)      # (type, t_first, x, y)
+
+
+def episodes(path: Path) -> list[tuple[SynthDataset, str]]:
+    """(dataset, episode id) for an episode folder or a dataset root."""
+    path = Path(path)
+    if (path / "episode.json").exists():
+        return [(SynthDataset(path.parent.parent), path.name)]
+    ds = SynthDataset(path)
+    return [(ds, e) for e in ds.episode_ids()]
+
+
+def event_place(ds: SynthDataset, ep, event) -> tuple[float, float] | None:
+    """Where an event is: its centre, or the mean ground of its people at its start."""
+    if event.center is not None:
+        return tuple(event.center)
+    for cam in ep.cameras:
+        lines = ds.labels(ep.episode_id, cam.sensor_id)
+        line = min(lines, key=lambda l: abs(l.t - event.t_start), default=None)
+        pts = [p.ground for p in (line.people if line else []) if p.pid in event.person_ids]
+        if pts:
+            return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+    return None
+
+
+def run_episode(ds: SynthDataset, episode_id: str, source: str = "images",
+                analyzers: str = LIVE_ANALYZERS, weights: Path = rp.DEFAULT_WEIGHTS,
+                imgsz: int | None = None) -> rp.Pipeline:
+    ep = ds.episode(episode_id)
+    sensors = [c.sensor_id for c in ep.cameras]
+    if source == "labels":
+        detectors = {s: rp.label_detector() for s in sensors}
+    else:
+        detectors = {c.sensor_id: rp.image_detector(weights, imgsz or (1280 if c.kind == "drone" else 640))
+                     for c in ep.cameras}
+    p = rp.Pipeline(ep, detectors, analyzers, None, PostureRule(), echo=lambda s: None,
+                    activities="cyclic-motion@1")
+    for step in rp.replay(ds, episode_id, sensors, source):
+        p.feed(step)
+    p.finish()
+    return p
+
+
+def score(ds: SynthDataset, episode_id: str, p: rp.Pipeline, fall_s: float, fight_s: float,
+          near_m: float) -> Result:
+    ep = ds.episode(episode_id)
+    incidents = sorted(p.snapshot()["incidents"], key=lambda i: i["t_first"] if i["t_first"] is not None else 1e9)
+    used: set[str] = set()
+    res = Result(episode_id, ep.duration_s / 60)
+    for kind, limit, out in (("fallen_person", fall_s, res.falls), ("fight", fight_s, res.fights)):
+        for ev in (e for e in ep.events if e.type == kind):
+            at = event_place(ds, ep, ev)
+            hit = next((i for i in incidents if i["id"] not in used and i["type"] == kind
+                        and i["t_first"] is not None and ev.t_start <= i["t_first"] <= ev.t_start + limit
+                        and (at is None or math.dist((i["x"], i["y"]), at) <= near_m + i["sigma"])), None)
+            if hit:
+                used.add(hit["id"])
+            out.append((ev.t_start, None if hit is None else round(hit["t_first"] - ev.t_start, 1)))
+    for i in incidents:
+        if i["id"] in used:
+            continue
+        # a late or displaced report of a real event is not a false alarm, just not a catch
+        real = any(e.type == i["type"] and i["t_first"] is not None
+                   and e.t_start <= i["t_first"] <= (e.t_end if e.t_end is not None else ep.duration_s) + 10
+                   for e in ep.events)
+        if not real:
+            res.false.append((i["type"], i["t_first"], i["x"], i["y"]))
+    return res
+
+
+def totals(results: list[Result]) -> dict:
+    minutes = sum(r.minutes for r in results)
+    falls = [x for r in results for x in r.falls]
+    fights = [x for r in results for x in r.fights]
+    false = [x for r in results for x in r.false]
+    return {"falls_caught": sum(l is not None for _, l in falls), "falls": len(falls),
+            "fights_caught": sum(l is not None for _, l in fights), "fights": len(fights),
+            "false_per_min": round(len(false) / minutes, 3) if minutes else 0.0,
+            "false_fights_per_10min": round(10 * sum(t == "fight" for t, *_ in false) / minutes, 3) if minutes else 0.0,
+            "minutes": round(minutes, 2)}
+
+
+# higher is better for these, lower for the rest
+BETTER_HIGHER = {"falls_caught", "fights_caught"}
+COMPARED = ("falls_caught", "fights_caught", "false_per_min", "false_fights_per_10min")
+
+
+def worse(now: dict, before: dict) -> list[str]:
+    out = []
+    for k in COMPARED:
+        if k not in before:
+            continue
+        if (now[k] < before[k]) if k in BETTER_HIGHER else (now[k] > before[k] + 1e-9):
+            out.append(f"{k}: {before[k]} -> {now[k]}")
+    return out
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("recordings", nargs="*", type=Path)
+    p.add_argument("--sets", type=Path, help="yaml {set name: [recording paths]}")
+    p.add_argument("--source", choices=("images", "labels"), default="images")
+    p.add_argument("--analyzers", default=LIVE_ANALYZERS)
+    p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
+    p.add_argument("--imgsz", type=int, help="force one input size (default: as server.py --live)")
+    p.add_argument("--fall-s", type=float, default=15.0, help="a fall is caught within this of its start")
+    p.add_argument("--fight-s", type=float, default=5.0, help="a fight is caught within this of its start")
+    p.add_argument("--near-m", type=float, default=3.0)
+    p.add_argument("--save", type=Path)
+    p.add_argument("--baseline", type=Path)
+    args = p.parse_args()
+
+    sets = yaml.safe_load(args.sets.read_text(encoding="utf-8")) if args.sets else {}
+    if args.recordings:
+        sets = {**sets, "given": [str(r) for r in args.recordings]}
+    if not sets:
+        p.error("give recordings or --sets")
+    report = {}
+    for name, paths in sets.items():
+        results = []
+        for path in paths:
+            for ds, e in episodes(Path(path)):
+                started = time.monotonic()
+                pipe = run_episode(ds, e, args.source, args.analyzers, args.weights, args.imgsz)
+                r = score(ds, e, pipe, args.fall_s, args.fight_s, args.near_m)
+                results.append(r)
+                lat = lambda xs: " ".join("–" if l is None else f"{l:g}s" for _, l in xs) or "none"  # noqa: E731
+                print(f"  [{name}] {e}: {r.minutes:.1f} min · falls {lat(r.falls)} · fights {lat(r.fights)}"
+                      f" · false {len(r.false)} {[(t, ts) for t, ts, *_ in r.false]}"
+                      f" ({time.monotonic() - started:.0f} s)", flush=True)
+        t = totals(results)
+        report[name] = t
+        print(f"[{name}] falls {t['falls_caught']}/{t['falls']} · fights {t['fights_caught']}/{t['fights']}"
+              f" (≤ {args.fight_s:g} s) · false alarms {t['false_per_min']}/min"
+              f" · false fights {t['false_fights_per_10min']}/10 min · {t['minutes']} min")
+    if args.save:
+        args.save.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    if args.baseline:
+        before = json.loads(args.baseline.read_text(encoding="utf-8"))
+        drops = [f"[{n}] {d}" for n in report if n in before for d in worse(report[n], before[n])]
+        if drops:
+            print("WORSE than baseline:\n  " + "\n  ".join(drops))
+            sys.exit(1)
+        print("no figure worse than baseline")
+
+
+if __name__ == "__main__":
+    main()
