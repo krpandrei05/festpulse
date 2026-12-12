@@ -103,6 +103,7 @@ namespace FestPulse.Sim.EditorTools
                 Debug.Log($"[Rocketbox] {path}: {controller.layers[0].stateMachine.states.Length} states");
             }
             AssetDatabase.SaveAssets();
+            MixamoImport.AddFallState();
         }
     }
 

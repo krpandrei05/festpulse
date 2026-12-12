@@ -85,6 +85,20 @@ namespace FestPulse.Sim.Tests
         }
 
         [Test]
+        public void ALabelLineCanBeReadWhileTheEpisodeIsStillBeingWritten()
+        {
+            using (var w = new EpisodeWriter(_root, Manifest(), Episode()))
+            {
+                w.WriteFrame("c0", 0, 0f, OnePerson(), jpeg: null);
+
+                var labels = Path.Combine(_root, "episodes", "ep-0001", "cams", "c0", "labels.jsonl");
+                using (var stream = new FileStream(labels, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                    Assert.That(reader.ReadToEnd(), Does.EndWith("}\n"));
+            }
+        }
+
+        [Test]
         public void RoundsPositionsToCentimetresAndPixelsToHundredths()
         {
             using (var w = new EpisodeWriter(_root, Manifest(), Episode()))

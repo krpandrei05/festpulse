@@ -81,7 +81,8 @@ namespace FestPulse.Sim.EditorTools
             Fences(world);
             Surroundings(world, osm, decor);
             var cameras = Cameras(world, sensors);
-            Crowd(mainStage);
+            var crowd = Crowd(mainStage);
+            LiveDemo(crowd, mainStage, sensors);
             Overview(mainStage);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
@@ -466,21 +467,24 @@ namespace FestPulse.Sim.EditorTools
         static int Cameras(Transform world, List<SensorConfig> sensors)
         {
             var root = new GameObject("FixedCameras").transform;
+            var drones = new GameObject("DroneCameras").transform;
             var mounts = new MeshBatch();
             var count = 0;
-            foreach (var sensor in sensors.Where(s => s.Kind == "fixed"))
+            // A drone camera with a mount hovers there for the demo.
+            foreach (var sensor in sensors.Where(s => s.Kind == "fixed" || s.Mount?.Position?.Length == 3))
             {
                 var m = sensor.Mount;
                 var position = SiteFrame.ToUnity(m.Position[0], m.Position[1], m.Position[2]);
                 var rotation = Quaternion.Euler(-(float)m.PitchDeg, (float)m.HeadingDeg, 0);
                 var camera = new GameObject(sensor.Id).AddComponent<Camera>();
                 camera.gameObject.AddComponent<HDAdditionalCameraData>();
-                camera.transform.SetParent(root, false);
+                camera.transform.SetParent(sensor.Kind == "fixed" ? root : drones, false);
                 camera.transform.SetPositionAndRotation(position, rotation);
                 camera.fieldOfView = (float)sensor.VfovDeg;
                 camera.farClipPlane = 1500f;
                 camera.enabled = false;  // the recorder turns it on
                 count++;
+                if (sensor.Kind != "fixed") continue;
 
                 // A pole just behind the camera, unless a tower already carries it.
                 var x = (float)m.Position[0];
@@ -498,7 +502,7 @@ namespace FestPulse.Sim.EditorTools
         }
 
         /// <summary>The demo crowd, between the main stage and front of house. A large crowd comes later.</summary>
-        static void Crowd(Transform stage)
+        static CrowdSpawner Crowd(Transform stage)
         {
             const float origin = 74f;  // the spawner stands at front of house and looks back at the stage
             var spawner = new GameObject("Crowd").AddComponent<CrowdSpawner>();
@@ -521,6 +525,55 @@ namespace FestPulse.Sim.EditorTools
             spawner.FemaleController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/FestPulse/Animation/Person_f.controller");
             if (spawner.Avatars.Any(a => a == null))
                 Debug.LogError("[BuildSite] Rocketbox avatars are missing: run python sim/tools/fetch_rocketbox.py, then build again");
+            return spawner;
+        }
+
+        // The pose the fall clip ends in, seen from where the person stood (their forward = +z):
+        // the body's centre, and the compass angle from their forward to feet-to-head.
+        static readonly Vector3 FallenCentre = new Vector3(0.25f, 0f, -0.89f);
+        const float FallenHeadingDeg = 161f;
+        static readonly Vector2 FallSpot = new Vector2(9f, 56f);  // main stage frame: in the crowd, 21 m from cam-foh-1
+
+        /// <summary>
+        /// The scripted fall (key F) and the live recording of the demo cameras. The faller falls
+        /// across the view of cam-foh-1 (a body lying along the line of sight is not detected), in a
+        /// patch the crowd leaves free toward that camera.
+        /// </summary>
+        static void LiveDemo(CrowdSpawner crowd, Transform stage, List<SensorConfig> sensors)
+        {
+            var frontOfHouse = sensors.First(s => s.Id == "cam-foh-1").Mount.Position;
+            var spot = stage.TransformPoint(FallSpot.x, 0f, FallSpot.y);
+            var toViewer = SiteFrame.ToUnity(frontOfHouse[0], frontOfHouse[1]) - spot;
+            toViewer.y = 0f;
+            toViewer.Normalize();
+            var head = Vector3.Cross(Vector3.up, toViewer);
+            var facing = Quaternion.Euler(0f, Mathf.Atan2(head.x, head.z) * Mathf.Rad2Deg - FallenHeadingDeg, 0f);
+
+            var local = crowd.transform;
+            var stand = local.InverseTransformPoint(spot - facing * FallenCentre);
+            var centre = local.InverseTransformPoint(spot);
+            var viewer = local.InverseTransformDirection(toViewer);
+            crowd.HasFaller = true;
+            crowd.FallerAvatar = System.Array.IndexOf(Avatars, "Male_Adult_01");
+            crowd.FallerStand = new Vector2(stand.x, stand.z);
+            crowd.FallerYawDeg = (Quaternion.Inverse(local.rotation) * facing).eulerAngles.y;
+            crowd.ClearCentre = new Vector2(centre.x, centre.z);
+            crowd.ClearToViewer = new Vector2(viewer.x, viewer.z).normalized;
+
+            var live = new GameObject("LiveDemo");
+            live.AddComponent<FallScenario>().Crowd = crowd;
+            var recorder = live.AddComponent<EpisodeRecorder>();
+            recorder.Live = true;
+            recorder.Crowd = crowd;
+            recorder.Zone = _site.ZoneAt(SiteFrame.ToSite(spot).x, SiteFrame.ToSite(spot).y);
+            recorder.Cameras = new[] { "cam-foh-1", "drone-t1-rgb" }.Select(id => new CaptureCamera
+            {
+                SensorId = id,
+                Kind = sensors.First(s => s.Id == id).Kind,
+                Camera = GameObject.Find(id).GetComponent<Camera>(),
+            }).ToList();
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.FallClip) == null)
+                Debug.LogError($"[BuildSite] {MixamoImport.FallClip} is missing: the fall will not play");
         }
 
         static void Overview(Transform stage)

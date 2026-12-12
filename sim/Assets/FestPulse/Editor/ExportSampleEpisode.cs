@@ -1,4 +1,5 @@
 using System.IO;
+using FestPulse.Sim.Data;
 using FestPulse.Sim.Runtime;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -39,25 +40,7 @@ namespace FestPulse.Sim.EditorTools
             SessionState.SetBool(PendingKey, false);
             var recorder = Object.FindFirstObjectByType<EpisodeRecorder>();
             if (recorder == null) { Debug.LogError("[Export] no EpisodeRecorder in the scene"); EditorApplication.ExitPlaymode(); return; }
-            recorder.Record(OutDir, GitHead(), () => EditorApplication.ExitPlaymode());
-        }
-
-        /// <summary>Commit id of the checked-out branch, read from .git without running git.</summary>
-        static string GitHead()
-        {
-            try
-            {
-                var git = Path.Combine(RepoRoot, ".git");
-                var head = File.ReadAllText(Path.Combine(git, "HEAD")).Trim();
-                if (!head.StartsWith("ref: ")) return head;
-                var reference = head.Substring(5);
-                var loose = Path.Combine(git, reference);
-                if (File.Exists(loose)) return File.ReadAllText(loose).Trim();
-                foreach (var line in File.ReadAllLines(Path.Combine(git, "packed-refs")))
-                    if (line.EndsWith(" " + reference)) return line.Split(' ')[0];
-            }
-            catch (IOException) { }
-            return "unknown";
+            recorder.Record(OutDir, GitHead.Read(RepoRoot), () => EditorApplication.ExitPlaymode());
         }
     }
 }

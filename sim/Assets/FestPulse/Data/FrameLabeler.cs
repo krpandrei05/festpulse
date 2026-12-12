@@ -151,7 +151,11 @@ namespace FestPulse.Sim.Data
             };
         }
 
-        static bool Inside(CameraSpec cam, Vector2 px) =>
-            px.x >= 0f && px.x <= cam.Width && px.y >= 0f && px.y <= cam.Height;
+        // Judged on the value as written (2 decimals), so "vis 0" never lands on an image edge.
+        static bool Inside(CameraSpec cam, Vector2 px)
+        {
+            double u = System.Math.Round((double)px.x, 2), v = System.Math.Round((double)px.y, 2);
+            return u >= 0 && u <= cam.Width && v >= 0 && v <= cam.Height;
+        }
     }
 }

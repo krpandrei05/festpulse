@@ -98,7 +98,7 @@ namespace FestPulse.Sim.Tests
         {
             var site = SiteConfig.Load(Path.Combine(Repo, "config", "site.yaml"));
             var cameras = SensorConfig.Load(Path.Combine(Repo, "config", "sensors.yaml"), site);
-            Assert.AreEqual(5, cameras.Count);
+            Assert.AreEqual(6, cameras.Count);
             Assert.AreEqual("main-golden", site.ZoneAt(215, 265));
         }
 

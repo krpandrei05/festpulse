@@ -2,7 +2,8 @@
     "name": "FestPulse.Sim.Runtime",
     "rootNamespace": "FestPulse.Sim.Runtime",
     "references": [
-        "FestPulse.Sim.Data"
+        "FestPulse.Sim.Data",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

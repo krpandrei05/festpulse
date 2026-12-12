@@ -93,6 +93,10 @@ namespace FestPulse.Sim.Data
         readonly string _episodeDir;
         readonly Dictionary<string, StreamWriter> _labels = new Dictionary<string, StreamWriter>();
 
+        /// <summary>Rewrites episode.json, for what is only known at the end of a live recording.</summary>
+        public void UpdateEpisode(EpisodeInfo episode) =>
+            File.WriteAllText(Path.Combine(_episodeDir, "episode.json"), JsonConvert.SerializeObject(episode, Settings));
+
         public EpisodeWriter(string datasetRoot, ManifestInfo manifest, EpisodeInfo episode)
         {
             _episodeDir = Path.Combine(datasetRoot, "episodes", episode.EpisodeId);
@@ -108,7 +112,9 @@ namespace FestPulse.Sim.Data
             if (!_labels.TryGetValue(sensorId, out var writer))
             {
                 Directory.CreateDirectory(Path.Combine(camDir, "frames"));
-                writer = new StreamWriter(Path.Combine(camDir, "labels.jsonl"), false, new UTF8Encoding(false)) { NewLine = "\n" };
+                // AutoFlush: a live reader (ml/demo/server.py --live) must see each line at once.
+                writer = new StreamWriter(Path.Combine(camDir, "labels.jsonl"), false, new UTF8Encoding(false))
+                    { NewLine = "\n", AutoFlush = true };
                 _labels[sensorId] = writer;
             }
             if (jpeg != null)

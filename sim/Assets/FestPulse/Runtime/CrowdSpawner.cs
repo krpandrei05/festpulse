@@ -30,8 +30,20 @@ namespace FestPulse.Sim.Runtime
         [Tooltip("How far (degrees) standing and dancing people turn away from the stage.")]
         public float FacingSpreadDeg = 30f;
 
+        [Header("Scripted fall (FallScenario)")]
+        public bool HasFaller;
+        [Tooltip("The one who will fall: an index into Avatars, where they stand (local x/z) and face.")]
+        public int FallerAvatar;
+        public Vector2 FallerStand;
+        public float FallerYawDeg;
+        [Tooltip("Nobody is spawned here, so the fallen body stays visible: the body's centre, the direction to the fixed camera (local x/z) and the clear distances around it.")]
+        public Vector2 ClearCentre;
+        public Vector2 ClearToViewer;
+        public float ClearHalfWidth = 2f, ClearBehind = 1.2f, ClearFront = 3.5f;
+
         readonly List<PersonAgent> _people = new List<PersonAgent>();
         public IReadOnlyList<PersonAgent> People => _people;
+        public PersonAgent Faller { get; private set; }
 
         void Awake()
         {
@@ -51,21 +63,42 @@ namespace FestPulse.Sim.Runtime
                 float yaw = walking ? 360f * (float)rng.NextDouble()
                                     : toStage + FacingSpreadDeg * (2f * (float)rng.NextDouble() - 1f);
 
-                var model = Avatars[rng.Next(Avatars.Length)];
-                var go = Instantiate(model, transform.TransformPoint(pos),  // Awake sees the bind pose
-                                     transform.rotation * Quaternion.Euler(0f, yaw, 0f), transform);
-                go.name = $"person_{i + 1:D3}_{model.name}";
-                var animator = go.GetComponent<Animator>();
-                animator.runtimeAnimatorController = model.name.StartsWith("Female") ? FemaleController : MaleController;
-
-                var agent = go.AddComponent<PersonAgent>();
-                agent.Pid = i + 1;
-                agent.Activity = activity;
-                agent.Seed = rng.Next();
-                agent.WalkArea = WalkArea;
-                agent.Frame = transform;
-                _people.Add(agent);
+                Spawn(Avatars[rng.Next(Avatars.Length)], i + 1, activity, pos, yaw, rng.Next());
             }
+            if (HasFaller)
+            {
+                Faller = Spawn(Avatars[FallerAvatar], Count + 1, PersonActivity.Dancing,
+                               new Vector3(FallerStand.x, 0f, FallerStand.y), FallerYawDeg, Seed);
+                Faller.Precise = true;
+            }
+        }
+
+        PersonAgent Spawn(GameObject model, int pid, PersonActivity activity, Vector3 pos, float yaw, int seed)
+        {
+            var go = Instantiate(model, transform.TransformPoint(pos),  // Awake sees the bind pose
+                                 transform.rotation * Quaternion.Euler(0f, yaw, 0f), transform);
+            go.name = $"person_{pid:D3}_{model.name}";
+            var animator = go.GetComponent<Animator>();
+            animator.runtimeAnimatorController = model.name.StartsWith("Female") ? FemaleController : MaleController;
+
+            var agent = go.AddComponent<PersonAgent>();
+            agent.Pid = pid;
+            agent.Activity = activity;
+            agent.Seed = seed;
+            agent.WalkArea = WalkArea;
+            agent.Frame = transform;
+            if (HasFaller) agent.CastShadow(false);
+            _people.Add(agent);
+            return agent;
+        }
+
+        bool Cleared(Vector3 p)
+        {
+            if (!HasFaller) return false;
+            var d = new Vector2(p.x, p.z) - ClearCentre;
+            float toViewer = Vector2.Dot(d, ClearToViewer);
+            float across = Vector2.Dot(d, new Vector2(-ClearToViewer.y, ClearToViewer.x));
+            return Mathf.Abs(across) < ClearHalfWidth && toViewer > -ClearBehind && toViewer < ClearFront;
         }
 
         Rect PickCrowdArea(System.Random rng)
@@ -84,8 +117,8 @@ namespace FestPulse.Sim.Runtime
             {
                 var p = new Vector3(area.xMin + (float)rng.NextDouble() * area.width, 0f,
                                     area.yMin + (float)rng.NextDouble() * area.height);
-                bool free = true;
-                foreach (var q in taken) if ((p - q).sqrMagnitude < MinSpacing * MinSpacing) { free = false; break; }
+                bool free = !Cleared(p);
+                if (free) foreach (var q in taken) if ((p - q).sqrMagnitude < MinSpacing * MinSpacing) { free = false; break; }
                 if (free) return p;
             }
             return new Vector3(area.center.x, 0f, area.center.y);

@@ -1,9 +1,10 @@
 using FestPulse.Sim.Data;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FestPulse.Sim.Runtime
 {
-    public enum PersonActivity { Walking, Idle, Dancing }
+    public enum PersonActivity { Walking, Idle, Dancing, Fallen }
 
     /// <summary>
     /// One simulated person: plays the clip its activity asks for, steers while walking (the walk
@@ -20,6 +21,16 @@ namespace FestPulse.Sim.Runtime
         public Rect WalkArea = new Rect(-20f, 0f, 40f, 30f);
         public Transform Frame;  // null: world
         public float TurnSpeedDeg = 120f;
+        [Tooltip("Label this person from the skinned mesh even in a live recording.")]
+        public bool Precise;
+
+        /// <summary>The fall clip's backward fall has put the body on the ground by then.</summary>
+        public const float LandedAfterS = 1.5f;
+
+        /// <summary>Time.time of the fall, or -1 while standing.</summary>
+        public float FellAt { get; private set; } = -1f;
+        public Vector3 Pelvis => _hips.position;
+        bool _lying;
 
         // Face points relative to the Head bone, in the character's frame (facing +z, +x = its
         // right, metres). Measured on Rocketbox Male_Adult_01 (head bone 1.59 m, crown 1.82 m).
@@ -74,8 +85,40 @@ namespace FestPulse.Sim.Runtime
             if (Activity == PersonActivity.Walking) PickTarget();
         }
 
+        /// <summary>In the demo crowd only the fallen person casts a shadow: seen from a drone,
+        /// long standing shadows are detected as people lying on the ground.</summary>
+        public void CastShadow(bool on)
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = on ? ShadowCastingMode.On : ShadowCastingMode.Off;
+        }
+
+        /// <summary>Scripted fall (controller state "fall"); the person then stays where they lie.</summary>
+        public void Fall()
+        {
+            if (FellAt >= 0f) return;
+            FellAt = Time.time;
+            Activity = PersonActivity.Fallen;
+            _animator.applyRootMotion = false;
+            _animator.CrossFadeInFixedTime("fall", 0.2f, 0, 0f);
+            CastShadow(true);
+        }
+
+        /// <summary>Lays the occlusion capsule along the fallen body.</summary>
+        void LieDown()
+        {
+            _lying = true;
+            var head = transform.InverseTransformPoint(_head.position);
+            var hips = transform.InverseTransformPoint(_hips.position);
+            var capsule = (CapsuleCollider)Body;
+            capsule.direction = Mathf.Abs(head.x - hips.x) > Mathf.Abs(head.z - hips.z) ? 0 : 2;
+            capsule.center = new Vector3(hips.x, 0.2f, hips.z);
+            capsule.radius = 0.2f;
+        }
+
         void Update()
         {
+            if (!_lying && FellAt >= 0f && Time.time - FellAt >= LandedAfterS) LieDown();
             if (Activity != PersonActivity.Walking) return;
             var to = _target - transform.position; to.y = 0f;
             if (to.magnitude < 1.5f) { PickTarget(); return; }
@@ -91,25 +134,50 @@ namespace FestPulse.Sim.Runtime
         }
 
         /// <summary>This person right now, in Unity world space.</summary>
-        public PersonSnapshot Snapshot()
+        /// <param name="precise">false: the box comes from padded keypoints, not the skinned mesh
+        /// (baking a whole crowd every label frame is too slow while playing).</param>
+        public PersonSnapshot Snapshot(bool precise = true)
         {
             var keypoints = CocoSkeleton.Keypoints(b => _animator.GetBoneTransform(b).position,
                                                    _head.position, _head.rotation, _faceLocal);
+            var world = precise ? MeshVertices() : Padded(keypoints);
+
+            return new PersonSnapshot(Pid, keypoints, pelvis: _hips.position,
+                                      headCenter: _head.position + _head.rotation * _headCenterLocal,
+                                      vertices: world,
+                                      posture: FellAt >= 0f && Time.time - FellAt >= LandedAfterS ? "down" : "upright",
+                                      activity: ActivityLabel);
+        }
+
+        Vector3[] MeshVertices()
+        {
             _skin.BakeMesh(_baked, true);  // posed vertices in the renderer's space, scale applied
             var toWorld = Matrix4x4.TRS(_skin.transform.position, _skin.transform.rotation, Vector3.one);
             var local = _baked.vertices;
             var world = new Vector3[local.Length];
             for (int i = 0; i < local.Length; i++) world[i] = toWorld.MultiplyPoint3x4(local[i]);
+            return world;
+        }
 
-            return new PersonSnapshot(Pid, keypoints, pelvis: _hips.position,
-                                      headCenter: _head.position + _head.rotation * _headCenterLocal,
-                                      vertices: world, posture: "upright", activity: ActivityLabel);
+        static readonly Vector3[] Padding =
+        {
+            new Vector3(0.12f, 0f, 0f), new Vector3(-0.12f, 0f, 0f), new Vector3(0f, 0.12f, 0f),
+            new Vector3(0f, -0.08f, 0f), new Vector3(0f, 0f, 0.12f), new Vector3(0f, 0f, -0.12f),
+        };
+
+        static Vector3[] Padded(Vector3[] points)
+        {
+            var result = new Vector3[points.Length * Padding.Length];
+            for (int i = 0; i < points.Length; i++)
+                for (int j = 0; j < Padding.Length; j++) result[i * Padding.Length + j] = points[i] + Padding[j];
+            return result;
         }
 
         string ActivityLabel => Activity switch
         {
             PersonActivity.Walking => "walking",
             PersonActivity.Dancing => "dancing",
+            PersonActivity.Fallen => "fallen",
             _ => "idle",
         };
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using FestPulse.Sim.Data;
 using UnityEngine;
@@ -17,10 +18,12 @@ namespace FestPulse.Sim.Runtime
     }
 
     /// <summary>
-    /// Records one clip episode in play mode: a fixed time step of 1/fps, a warm-up so animations
-    /// and auto-exposure settle, then per frame every camera is labelled (FrameLabeler) and, every
+    /// Records one clip episode in play mode: a fixed time step, a warm-up so animations and
+    /// auto-exposure settle, then per label frame every camera is labelled (FrameLabeler) and, every
     /// ImageEvery frames, its image is saved. Images and labels are taken at the end of the same
-    /// frame, so they show the same instant. Started by the editor menu (FestPulse > Export Sample Episode).
+    /// frame, so they show the same instant. A clip of LabelFrames frames is started by the editor
+    /// menu (FestPulse > Export Sample Episode). A Live recorder starts with Play and writes until
+    /// Play stops, into Recordings/live/, for ml/demo/server.py --live to follow.
     /// </summary>
     public class EpisodeRecorder : MonoBehaviour
     {
@@ -35,7 +38,41 @@ namespace FestPulse.Sim.Runtime
         public string EpisodeId = "ep-0001";
         public string Zone = "main-front";
 
+        [Header("Live")]
+        public bool Live;
+        [Tooltip("Rendered (and simulated) frames per label frame in a live recording.")]
+        public int LiveStepsPerLabel = 2;
+
         public bool IsRecording { get; private set; }
+
+        EpisodeWriter _writer;
+        EpisodeInfo _episode;
+        int _written;
+
+        void Start()
+        {
+            if (!Live) return;
+            var sim = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            var root = Path.Combine(sim, "Recordings", "live");
+            // The same folder every run, so the server command never changes; the last run is kept.
+            if (Directory.Exists(root))
+            {
+                try { Directory.Move(root, root + "-" + DateTime.Now.ToString("HHmmss")); }
+                catch (IOException e)
+                {
+                    Debug.LogError($"[EpisodeRecorder] cannot move the previous {root} ({e.Message}): stop the demo server, then press Play again");
+                    return;
+                }
+            }
+            // The Game view usually has no focus while the control screen is watched.
+            Application.runInBackground = true;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = Mathf.RoundToInt(Fps * LiveStepsPerLabel);
+            EpisodeId = "ep-live";
+            Record(root, GitHead.Read(Path.GetFullPath(Path.Combine(sim, ".."))), null);
+        }
+
+        void OnDestroy() => Close();
 
         public void Record(string datasetRoot, string simGitSha, Action done)
         {
@@ -46,7 +83,8 @@ namespace FestPulse.Sim.Runtime
         IEnumerator Run(string datasetRoot, string simGitSha, Action done)
         {
             IsRecording = true;
-            Time.captureDeltaTime = 1f / Fps;  // deterministic steps, independent of render speed
+            int steps = Live ? LiveStepsPerLabel : 1;
+            Time.captureDeltaTime = 1f / (Fps * steps);  // deterministic steps, independent of render speed
 
             var targets = new Dictionary<CaptureCamera, RenderTexture>();
             foreach (var c in Cameras)
@@ -58,42 +96,88 @@ namespace FestPulse.Sim.Runtime
             }
             var readback = new Texture2D(Width, Height, TextureFormat.RGB24, false);
 
-            for (int i = 0; i < Mathf.CeilToInt(WarmupSeconds * Fps); i++) yield return null;
-
             var people = Crowd.People;
             var occlusion = new SceneOcclusion(people);
-            using (var writer = new EpisodeWriter(datasetRoot, Manifest(simGitSha), Episode()))
+            _episode = Episode();
+            if (Live)
             {
-                for (int frame = 0; frame < LabelFrames; frame++)
+                _writer = new EpisodeWriter(datasetRoot, Manifest(simGitSha), _episode);  // before the server starts
+                Debug.Log($"[EpisodeRecorder] live: {Path.Combine(datasetRoot, "episodes", EpisodeId)}");
+            }
+
+            for (int i = 0; i < Mathf.CeilToInt(WarmupSeconds * Fps * steps); i++) yield return null;
+            if (!Live) _writer = new EpisodeWriter(datasetRoot, Manifest(simGitSha), _episode);
+
+            for (_written = 0; Live || _written < LabelFrames; )
+            {
+                int frame = _written;
+                bool image = frame % ImageEvery == 0;
+                // Live: the capture cameras render only the frames whose image is kept.
+                if (Live) foreach (var c in Cameras) c.Camera.enabled = image;
+                yield return new WaitForEndOfFrame();
+                var snapshots = people.Select(p => p.Snapshot(precise: !Live || p.Precise)).ToList();
+                foreach (var c in Cameras)
                 {
-                    yield return new WaitForEndOfFrame();
-                    var snapshots = people.Select(p => p.Snapshot()).ToList();
-                    foreach (var c in Cameras)
+                    var label = FrameLabeler.Label(Spec(c.Camera), snapshots, occlusion);
+                    byte[] jpeg = null;
+                    if (image)
                     {
-                        var label = FrameLabeler.Label(Spec(c.Camera), snapshots, occlusion);
-                        byte[] jpeg = null;
-                        if (frame % ImageEvery == 0)
-                        {
-                            var previous = RenderTexture.active;
-                            RenderTexture.active = targets[c];
-                            readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
-                            readback.Apply(false);
-                            RenderTexture.active = previous;
-                            jpeg = readback.EncodeToJPG(JpegQuality);
-                        }
-                        writer.WriteFrame(c.SensorId, frame, frame / Fps, label, jpeg);
+                        var previous = RenderTexture.active;
+                        RenderTexture.active = targets[c];
+                        readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+                        readback.Apply(false);
+                        RenderTexture.active = previous;
+                        jpeg = readback.EncodeToJPG(JpegQuality);
                     }
-                    yield return null;  // advance exactly one step (1 / Fps)
+                    _writer.WriteFrame(c.SensorId, frame, frame / Fps, label, jpeg);  // JPEG first, then its line
                 }
+                if (Live) NoteFalls(people, frame);
+                _written++;
+                for (int s = 0; s < steps; s++) yield return null;  // advance exactly 1 / Fps
             }
 
             foreach (var c in Cameras) { c.Camera.enabled = false; c.Camera.targetTexture = null; }
             foreach (var rt in targets.Values) rt.Release();
             Destroy(readback);
-            Time.captureDeltaTime = 0f;
-            IsRecording = false;
+            Close();
             Debug.Log($"[EpisodeRecorder] wrote {EpisodeId}: {Cameras.Count} cameras x {LabelFrames} label frames to {datasetRoot}");
             done?.Invoke();
+        }
+
+        readonly HashSet<int> _fallen = new HashSet<int>();
+
+        /// <summary>Adds the event of a scripted fall the first label frame after it happens.</summary>
+        void NoteFalls(IReadOnlyList<PersonAgent> people, int frame)
+        {
+            foreach (var p in people)
+            {
+                if (p.FellAt < 0f || !_fallen.Add(p.Pid)) continue;
+                _episode.Events.Add(new Dictionary<string, object>
+                {
+                    ["type"] = "fallen_person",
+                    ["t_start"] = Math.Round(frame / (double)Fps, 1),
+                    ["center"] = SiteFrame.Ground(p.Pelvis),
+                    ["person_ids"] = new[] { p.Pid },
+                });
+                _writer.UpdateEpisode(_episode);
+            }
+        }
+
+        /// <summary>Ends the recording; a live one now knows its duration and events.</summary>
+        void Close()
+        {
+            if (!IsRecording) return;
+            IsRecording = false;
+            Time.captureDeltaTime = 0f;
+            if (_writer == null) return;
+            if (Live)
+            {
+                _episode.DurationS = _written / Fps;
+                _writer.UpdateEpisode(_episode);
+                Debug.Log($"[EpisodeRecorder] live recording closed: {_written} label frames");
+            }
+            _writer.Dispose();
+            _writer = null;
         }
 
         /// <summary>Pinhole model of a Unity camera rendering Width x Height (vertical FOV, square pixels).</summary>
@@ -106,7 +190,7 @@ namespace FestPulse.Sim.Runtime
 
         ManifestInfo Manifest(string simGitSha) => new ManifestInfo
         {
-            Dataset = "fp-synth-sample",
+            Dataset = Live ? "fp-synth-live" : "fp-synth-sample",
             Created = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             SimGitSha = simGitSha,
             GeneratorConfig = new Dictionary<string, object>
@@ -116,7 +200,9 @@ namespace FestPulse.Sim.Runtime
                 ["dancing_share"] = Crowd.DancingShare, ["idle_share"] = Crowd.IdleShare,
                 ["warmup_s"] = WarmupSeconds,
                 ["site_origin"] = "Unity world origin; geo_origin is fixed in ticket A3 (config/site.yaml)",
-                ["bbox"] = "bounds: extent of the posed skinned mesh projected to the image, clipped; occlusion ignored",
+                ["bbox"] = Live
+                    ? "bounds: live recording, extent of the padded keypoints (skinned mesh only for the scripted fall); occlusion ignored"
+                    : "bounds: extent of the posed skinned mesh projected to the image, clipped; occlusion ignored",
                 ["visible_frac"] = "share of the 17 keypoints inside the image and not occluded (no mask pass yet)",
                 ["occlusion"] = "raycast against other people's capsules and the world; self-occlusion not modelled",
                 ["face_keypoints"] = "head-bone offsets measured on one avatar (Rocketbox has no face bones)",

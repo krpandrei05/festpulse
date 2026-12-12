@@ -46,6 +46,9 @@ sim/Assets/ThirdParty/Rocketbox/**
 !sim/Assets/ThirdParty/Rocketbox/**/*.meta
 !sim/Assets/ThirdParty/Rocketbox/LICENSE.md
 
+# Mixamo clips (Adobe licence: not redistributable): keep only .meta files in git
+sim/Assets/ThirdParty/Mixamo/*.fbx
+
 # Python
 __pycache__/
 *.py[cod]
