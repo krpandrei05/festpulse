@@ -37,7 +37,7 @@ def project(box: Box, camera: Camera) -> tuple[tuple[float, float] | None, float
     if ground is None:
         return None, 0.0
     m_per_px = camera.ground_m_per_px(u, v) or 0.0
-    return (round(ground[0], 2), round(ground[1], 2)), round(FEET_SIGMA_M + PIXEL_ERROR * m_per_px, 2)
+    return (round(float(ground[0]), 2), round(float(ground[1]), 2)), round(float(FEET_SIGMA_M + PIXEL_ERROR * m_per_px), 2)
 
 
 @dataclass
@@ -60,10 +60,15 @@ class _Dets:
 
 
 class Tracker:
-    """ByteTrack over boxes. track_buffer is in frames (30 = 6 s at 5 fps)."""
+    """ByteTrack over boxes. track_buffer is in frames (30 = 6 s at 5 fps).
+
+    match 0.9 (Ultralytics' default is 0.8) keeps fast, small people on one track: a fighter
+    10 px wide moving 7 px a frame overlaps his last box very little, and at 0.8 one fight
+    became 14 tracks in 8 s (too short for asym-motion); at 0.9, 4 tracks.
+    """
 
     def __init__(self, high: float = 0.25, low: float = 0.1, new: float = 0.25,
-                 buffer: int = 30, match: float = 0.8):
+                 buffer: int = 30, match: float = 0.9):
         from ultralytics.trackers.byte_tracker import BYTETracker
         self._t = BYTETracker(SimpleNamespace(
             track_high_thresh=high, track_low_thresh=low, new_track_thresh=new,

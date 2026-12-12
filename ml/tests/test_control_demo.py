@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "ml"), str(ROOT / "ml" / "scripts")]
 
 import run_pipeline as rp                                        # noqa: E402
-from demo.scenario import CROWD_FALL_T, PIT_FALL_T, write_demo  # noqa: E402
+from demo.scenario import CROWD_FALL_T, FIGHT_T, PIT_FALL_T, write_demo  # noqa: E402
 from demo.stage import CueStage                                  # noqa: E402
 
 from festpulse_ml.data.synth import SynthDataset                 # noqa: E402
@@ -57,32 +57,37 @@ def test_the_demo_shows_a_normal_pit_that_turns_into_an_incident_after_someone_g
     assert all(v == ["incident"] for t, v in states.items() if PIT_FALL_T + 5 <= t)
 
 
-def test_the_demo_raises_both_falls_and_nothing_else(demo):
+def test_the_demo_raises_both_falls_the_fight_and_nothing_else(demo):
     p, _ = demo
-    incidents = p.snapshot()["incidents"]
-    firsts = sorted(i["t_first"] for i in incidents)
-    assert [i["type"] for i in incidents] == ["fallen_person", "fallen_person"]
-    assert CROWD_FALL_T + 5 <= firsts[0] <= CROWD_FALL_T + 8
-    assert PIT_FALL_T + 5 <= firsts[1] <= PIT_FALL_T + 8
+    first = {}
+    for i in sorted(p.snapshot()["incidents"], key=lambda i: i["t_first"]):
+        first.setdefault(i["type"], []).append(i["t_first"])
+    assert sorted(first) == ["fallen_person", "fight"] and len(first["fallen_person"]) == 2
+    assert CROWD_FALL_T + 5 <= first["fallen_person"][0] <= CROWD_FALL_T + 8
+    assert PIT_FALL_T + 5 <= first["fallen_person"][1] <= PIT_FALL_T + 8
+    assert FIGHT_T[0] + 1 <= first["fight"][0] <= FIGHT_T[0] + 6
+    assert not any(t == "critical_density" for (_, t) in p.candidates)      # a sparse crowd
 
 
 def test_the_snapshot_has_people_down_and_the_stage(demo):
     p, _ = demo
     s = p.snapshot()
-    assert len(s["people"]) == 34 and sum(x["down"] for x in s["people"]) == 2
+    assert len(s["people"]) == 36 and sum(x["down"] for x in s["people"]) == 2
     assert s["stage"]["bpm"] == pytest.approx(131.3)
     json.dumps(s)                                                # plain JSON for the websocket
 
 
 def test_operator_commands_go_through_central_and_bad_ones_are_rejected(demo):
     p, _ = demo
-    a, b = sorted(p.incidents, key=lambda i: int(i.split("-")[1]))
+    a, b = sorted((i for i, inc in p.incidents.items() if rp._v(inc.type) == "fallen_person"),
+                  key=lambda i: int(i.split("-")[1]))
     assert p.command("resolve", a) == "invalid_state: incident is not confirmed"
     assert p.command("confirm", a) is None
     assert p.command("resolve", a) is None
     assert p.command("dismiss", b) is None
     assert p.command("confirm", "inc-nope").startswith("unknown_incident")
-    assert {i["id"]: i["state"] for i in p.snapshot()["incidents"]} == {a: "resolved", b: "dismissed"}
+    states = {i["id"]: i["state"] for i in p.snapshot()["incidents"]}
+    assert (states[a], states[b]) == ("resolved", "dismissed")
 
 
 def test_the_server_serves_the_page_and_relays_commands(tmp_path):
@@ -123,5 +128,5 @@ def test_the_server_serves_the_page_and_relays_commands(tmp_path):
             task.cancel()
 
     state, result = asyncio.run(main())
-    assert state["type"] == "state" and len(state["incidents"]) == 2
+    assert state["type"] == "state" and len(state["incidents"]) == 3
     assert result["error"] is None and result["request"]["cmd"] == "confirm"
