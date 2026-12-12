@@ -20,6 +20,12 @@ On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a not
 - `notebooks/finetune_visdrone.ipynb`: fine-tunes `yolo11n` on VisDrone-DET train (person only, ignored regions greyed, `scripts/build_visdrone_person.py`), then evaluates it with the G0 script.
 - `notebooks/finetune_visdrone_colab.ipynb`: the same on Colab (one T4, outputs in Google Drive `MyDrive/festpulse/`), used for `fp-person-det` 0.1.0 at 640.
 
+## Simulator data (fp-synth, `docs/architecture.md` §11)
+
+- `festpulse_ml.data.synth.SynthDataset(root)`: manifest, episodes, `labels.jsonl` (parsed with A's `fp_contracts.dataset` models), image paths; `image_frames(split)` yields every frame with an image.
+- `scripts/build_synth_yolo.py --src <dataset> --dst <out>`: two-class YOLO dataset (`posture == "down"` → `person_down`, sitting stays `person`); `--min-visible` drops barely visible people while boxes are `bounds`.
+- `festpulse_ml.data.synth_windows.label_windows(...)`: `SensorWindow`s from labels for temporal models and rule twins, resampled to 5 fps with random drops, timed from the labels' `t`, with edge-like noise (`WindowNoise`: ground bias per track, jitter per frame, missed detections, class flips; keypoints optional). Known limit: at ≥ 0.15 m of per-frame jitter `asym-motion@1` sees fights in a calm crowd (measured on `contracts/dataset-sample/`); S11 measures the real jitter, S5 calibrates.
+
 ## Analyzers and rule twins
 
 `festpulse_ml.registry.load("name@version")` returns a ready analyzer (`docs/architecture.md` §12); `load_many(os.environ["FP_CENTRAL_ANALYZERS"])` takes the comma-separated form. Registered rule twins (`festpulse_ml/rules/`), all pure and stateless, timed from `FrameObs.ts`, working without keypoints:
