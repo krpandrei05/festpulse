@@ -82,3 +82,37 @@ ml/.venv/bin/python ml/scripts/cues.py gap config/cues --tol 2.0
 - Night rows still rest on 12 images: **not conclusive**.
 - Validation curve: AP50 was still rising slowly at epoch 40 (0.476 at 30, 0.493 at 40, Ultralytics val), so more epochs could add a little; not tried.
 - **Numbers to beat at G2** (sim + VisDrone must beat VisDrone-only and be no worse on VisDrone val): AP50 **0.502 at 640**, **0.658 at 1280** on VisDrone val, person only.
+
+---
+
+## G1 – Detectors on Unity frames: `contracts/dataset-sample` (12 Dec 2026)
+
+**Setup**
+- Data: the simulator's sample episode `ep-0001` (#1 [A1]): day, bare-earth field, 30 upright people spread out in front of one stage, 20 images per camera. **c0** fixed camera at 10 m, people 27–67 px tall (median 36); **c1** drone at 65 m pitched 60°, people 7–12 px tall (median 9). Same 30 people in every frame, so the 600 person-instances per camera are strongly correlated: **one easy scene, not a benchmark**.
+- Labels: the simulator's boxes (`bbox_source: bounds`, renderer bounds, a little looser than a tight box). Metrics as in G0 (IoU 0.5, recall and precision at confidence 0.25, AP50 over all confidences); IoU 0.3 also shown because a few pixels of box slack matter at 9 px.
+- Models: `yolo11n` (COCO, the G1 reference), `fp-person-det` 0.1.0 (S1), `yolo11n-pose` (COCO). Pose PCK@0.2: of label-visible keypoints of the people found, the share within 0.2 × box height.
+- Timing: **CPU of S's laptop** (AMD Ryzen 5 5500U, 6 torch threads), per image, pre-processing + forward pass + NMS, median over 19 images. Not a GPU or Jetson figure.
+- Code: `ml/scripts/g1_sample.py`, commit `426bc71`; rows in `ml/results/g1/g1-dataset-sample.jsonl`.
+
+| camera | model | imgsz | recall@0.25 | precision@0.25 | AP50 | AP (IoU 0.3) | CPU ms / image |
+|:---|:---|---:|---:|---:|---:|---:|---:|
+| c0 fixed, 36 px | yolo11n | 640 | 0.128 | 0.963 | 0.778 | 0.867 | 36 |
+| c0 fixed, 36 px | yolo11n | 1280 | 0.905 | 0.982 | 0.983 | 0.991 | 94 |
+| c0 fixed, 36 px | **fp-person-det 0.1.0** | **640** | **0.968** | 0.895 | **0.974** | 0.994 | **33** |
+| c0 fixed, 36 px | fp-person-det 0.1.0 | 1280 | 0.977 | 0.939 | 0.992 | 0.998 | 91 |
+| c0 fixed, 36 px | yolo11n-pose | 640 | 0.000 | – | 0.000 | 0.000 | 37 |
+| c0 fixed, 36 px | yolo11n-pose | 1280 | 0.018 | 1.000 | 0.088 | 0.088 | 100 |
+| c1 drone, 9 px | yolo11n | 640 | 0.000 | – | 0.000 | 0.000 | 30 |
+| c1 drone, 9 px | yolo11n | 1280 | 0.000 | – | 0.000 | 0.000 | 95 |
+| c1 drone, 9 px | fp-person-det 0.1.0 | 640 | 0.295 | 0.420 | 0.182 | 0.785 | 30 |
+| c1 drone, 9 px | **fp-person-det 0.1.0** | **1280** | **0.980** | 0.925 | **0.986** | 0.997 | **98** |
+| c1 drone, 9 px | yolo11n-pose | 640 / 1280 | 0.000 | – | 0.000 | 0.000 | 33 / 106 |
+
+Captures (`fp-person-det` 0.1.0; green = label, red = detection at conf ≥ 0.25): `ml/results/g1/g1-ep-0001-c0-fixed-640.jpg`, `ml/results/g1/g1-ep-0001-c1-drone-1280.jpg` (crowd crop, 3× zoom).
+
+**Reading**
+- The VisDrone fine-tune sees Unity's people: recall 0.97 on the fixed camera at 640 and 0.98 from the drone at 1280. The COCO model sees none of them from the drone and only 1 in 8 at 640 on the fixed camera (at 1280: 0.91). So the simulator's people are not too easy for a COCO model; the gain comes from VisDrone's small, top-down people.
+- From the drone, 640 is not enough (recall 0.30); 1280 is needed at 65 m. This supports DD §10.4's provisional 1280 for drones, on one scene only.
+- `yolo11n-pose` (COCO) finds almost nobody at these sizes: 0 at 640 on 36 px people, 2% at 1280 (where found, 72% of keypoints within 0.2 × height). **Keypoints are not available from these cameras** with a stock pose model; the rule twins already work without keypoints (architecture §12), and `person_down` must come from the detector (fp-synth, S8), not from pose.
+- These numbers are higher than on VisDrone val (0.502 / 0.658) because the scene is easy: spread-out people, no occlusion, a plain earth background, daylight. They show the simulator's people are detectable, not how the detector does in a dense night crowd. G1 proper needs frames at 50, 70 and 120 m, a dense crowd and night (#7 [A4], #15 [A10]).
+- CPU on S's laptop: about 33 ms per frame at 640 and 95 ms at 1280, i.e. ~30 and ~10 frames per second in total. At 5 fps per camera that is about six fixed cameras at 640, or two drone streams at 1280, if nothing else runs on the CPU.
