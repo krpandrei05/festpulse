@@ -55,3 +55,9 @@ ml/.venv/bin/python ml/scripts/fetch_weights.py ml/models/fp-person-det/0.1.0
 ```
 
 It downloads `weights.pt` next to the card and checks its sha256. `tests/test_detector_smoke.py` then loads every fetched detector and runs one image; it skips models whose weights are absent.
+
+## Audio credits
+
+Stage tracks used by the cue rule and the demo (list and checksums in `config/cues/tracks.yaml`):
+
+- "Techno Festival Vol. 2" by Sascha Ende — ende.app License: CC BY 4.0 (ende.app/standard-license)
