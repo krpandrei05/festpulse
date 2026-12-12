@@ -17,6 +17,7 @@ On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a not
 
 - `notebooks/g0_baseline.ipynb`: G0, pretrained `yolo11n` on VisDrone-DET val, person only, day and night, at 640 and 1280.
 - `notebooks/finetune_visdrone.ipynb`: fine-tunes `yolo11n` on VisDrone-DET train (person only, ignored regions greyed, `scripts/build_visdrone_person.py`), then evaluates it with the G0 script.
+- `notebooks/finetune_visdrone_colab.ipynb`: the same on Colab (one T4, outputs in Google Drive `MyDrive/festpulse/`), used for `fp-person-det` 0.1.0 at 640.
 
 ## Models and weights
 
