@@ -318,7 +318,7 @@ function renderCamera(cams, simulation) {
 function targetBounds(s) {
   const xs = [], ys = [], add = (x, y) => { xs.push(x); ys.push(y); };
   s.people.forEach(p => add(p.x, p.y));
-  if (s.site) s.site.stage.forEach(([x, y]) => add(x, y));
+  if (s.site) { s.site.stage.forEach(([x, y]) => add(x, y)); s.site.teams.forEach(t => add(t.x, t.y)); }
   s.incidents.filter(i => !CLOSED.includes(i.state)).forEach(i => add(i.x, i.y));
   s.moshpits.forEach(m => { add(m.x - m.r, m.y - m.r); add(m.x + m.r, m.y + m.r); });
   if (!xs.length) return null;

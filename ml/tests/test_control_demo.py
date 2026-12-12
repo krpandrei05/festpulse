@@ -204,3 +204,21 @@ def test_motion_analyzers_run_only_on_drone_cameras_by_default(tmp_path):
 
     assert ("asym-motion@1", "fight") not in run(rp.MOTION_KINDS)
     assert ("asym-motion@1", "fight") in run(None)
+
+
+def test_the_live_site_takes_its_geometry_from_config_site_yaml_and_sends_the_zones_medic():
+    import yaml
+    site_yaml = yaml.safe_load((ROOT / "config" / "site.yaml").read_text(encoding="utf-8"))
+    live = DemoSite(ROOT / "ml" / "demo" / "site_live.yaml", TEAMS)
+    shown = live.static()
+
+    stage = next(o for o in site_yaml["walkable"]["obstacles"] if o["id"] == "stage-main")
+    barrier = next(f for f in site_yaml["fences"] if f["id"] == "front-barrier-main")
+    assert shown["stage"] == [tuple(p) for p in stage["polygon"]]
+    assert shown["barrier"] == [tuple(p) for p in barrier["points"]]
+    assert {e["id"] for e in shown["exits"]} == {"gate-main", "gate-faleza"}
+    assert {t["id"] for t in shown["teams"]} == {"medic-1", "medic-2", "security-1", "steward-1", "fire-1"}
+
+    # a fall in front of the main stage: medic-2 serves main-front
+    r = live.nearest("fallen_person", (230.0, 300.0), "main-front")
+    assert r.team_id == "medic-2" and 0 < r.eta_s < 60

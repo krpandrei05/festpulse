@@ -28,6 +28,8 @@ class Responder:
 class DemoSite:
     def __init__(self, path: str | Path, teams_yaml: str | Path):
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        if "site" in data:                       # geometry from config/site.yaml, by id
+            data = {**data, **_from_site(Path(path).parent / data["site"], data)}
         teams = {t["id"]: t for t in yaml.safe_load(Path(teams_yaml).read_text(encoding="utf-8"))["teams"]}
         self.zone = data["zone"]
         self.stage = [tuple(p) for p in data["stage"]]
@@ -88,6 +90,19 @@ class DemoSite:
                 busy.add(r.team_id)
             out[inc["id"]] = r
         return out
+
+
+def _from_site(site_yaml: Path, data: dict) -> dict:
+    """Stage, barrier and exits of the screen taken from the site file: the stage is a
+    `walkable.obstacles` polygon, the barrier a `fences` line, the exits `landmarks` points."""
+    site = yaml.safe_load(site_yaml.read_text(encoding="utf-8"))
+    obstacles = {o["id"]: o for o in site.get("walkable", {}).get("obstacles", [])}
+    fences = {f["id"]: f for f in site.get("fences", [])}
+    marks = {m["id"]: m for m in site.get("landmarks", [])}
+    return {"stage": obstacles[data["stage_obstacle"]]["polygon"],
+            "barrier": fences[data["barrier_fence"]]["points"],
+            "exits": [{"id": i, "name": marks[i]["name"], "at": marks[i]["point"]}
+                      for i in data["exit_landmarks"]]}
 
 
 def _density_at(grid, x: float, y: float) -> float:

@@ -181,8 +181,8 @@ def main() -> None:
     p.add_argument("--audit", type=Path)
     p.add_argument("--site", type=Path, default=None,
                    help="provisional site (stage, barrier, exits, team bases, clock); default "
-                        "ml/demo/site_demo.yaml with --demo, none otherwise: it is laid out for the "
-                        "synthetic scenario, not for the Unity scene")
+                        "ml/demo/site_demo.yaml with --demo (laid out for the synthetic scenario), "
+                        "ml/demo/site_live.yaml otherwise (config/site.yaml plus team bases)")
     args = p.parse_args()
 
     if args.demo:
@@ -224,7 +224,7 @@ def main() -> None:
     print(f"episode {episode.episode_id}, sensors {sensors}, source {source}, speed {args.speed}"
           + (f", cues {stage.track_id} (+{args.music_offset_s:.0f} s)" if stage else ""))
     try:
-        site_path = args.site or (HERE / "site_demo.yaml" if args.demo else None)
+        site_path = args.site or HERE / ("site_demo.yaml" if args.demo else "site_live.yaml")
         site = DemoSite(site_path, REPO / "config" / "teams.yaml") if site_path else None
         asyncio.run(main_async(runner, args.host, args.port, site, simulation=args.demo))
     except KeyboardInterrupt:
