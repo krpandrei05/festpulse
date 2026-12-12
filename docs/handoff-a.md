@@ -10,7 +10,8 @@ Written 12 Dec 2026, afternoon, at the end of the first Phase 4 session on the s
 - **#2 [A2] closed** (`3bcb2c8`): `contracts/python/fp_contracts/` (`ml.py`, `messages.py`, `frame.py`), 33 golden examples. How §7's gaps were filled: comment on https://github.com/krpandrei05/festpulse/issues/2.
 - **#1 [A1] closed** (`310032e`, docs fix `56bb7b9`): what was delivered, how to reproduce, and the sample's known limits are in the closing comment on https://github.com/krpandrei05/festpulse/issues/1. Entry points: scene `sim/Assets/FestPulse/Scenes/FestivalSlice.unity`, menu **FestPulse > Export Sample Episode**, `python -m fp_contracts.check_dataset contracts/dataset-sample --draw <out>`.
 - **Tests:** `pytest` in `contracts/` (68) and in `ml/` (61, S's) pass on `main`; 15 EditMode tests pass in Unity (`FestPulse.Sim.Tests.EditMode`).
-- **A's unblocked tickets now:** #3 [A3] (next, no blockers), #9 [A6] (end-to-end tracer; #1 and #2 done), #13 [A8] (two rule twins in `ml/` through a PR S reviews; #12 [S4] is closed). #7 [A4] waits for #3; #15 and #19 wait for #3; #10 waits for #9.
+- **#13 [A8] is implemented** (done in a separate session): PR https://github.com/krpandrei05/festpulse/pull/28 from `sim/a8-rule-twins` awaits S's review; close #13 once S approves and it is merged.
+- **A's unblocked tickets now:** #3 [A3] (next, no blockers), #9 [A6] (end-to-end tracer; #1 and #2 done). #7 [A4], #15 and #19 wait for #3; #10 waits for #9; #14 [A9] waits for #9 (its pure core can start earlier with stub candidates); #16 [A11] waits for #6 [S6] (no `config/cues/` on `main` yet).
 - **After a fresh clone,** the Rocketbox binaries (409 MB, git-ignored) must be fetched before Unity opens the scene: `python sim/tools/fetch_rocketbox.py`. Only their `.meta` files and `LICENSE.md` are in git.
 
 ## Decisions taken in this session, with reasons not written elsewhere
@@ -64,7 +65,7 @@ Written 12 Dec 2026, afternoon, at the end of the first Phase 4 session on the s
 
 ## Suggested skills
 
-- `mattpocock-skills:tdd`: #3's pure logic (geo origin ↔ site frame conversion, `config/site.yaml` loading and validation, polygon helpers), and #13 [A8]'s rule twins.
+- `mattpocock-skills:tdd`: #3's pure logic (geo origin ↔ site frame conversion, `config/site.yaml` loading and validation, polygon helpers), and #14 [A9]'s incident logic.
 - `mattpocock-skills:codebase-design`: before laying out the `site.yaml` loaders (one shared schema read by the simulator, services and apps, `docs/architecture.md` §5) and before `services/` in #9 [A6].
 - `mattpocock-skills:research`: only if the site's real look needs more than the map and a few video frames (the plan asks to keep research light).
 - `mattpocock-skills:domain-modeling`: if #3 introduces terms (zone kinds, restricted areas, landmarks) that belong in `CONTEXT.md`.
