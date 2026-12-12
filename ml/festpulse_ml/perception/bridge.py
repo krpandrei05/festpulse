@@ -87,10 +87,21 @@ class Tracker:
         return out
 
 
+def default_device() -> str:
+    """cuda when a CUDA GPU is usable, else cpu."""
+    try:
+        import torch
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
 class UltralyticsDetector:
     """Local detector: an Ultralytics model on one image (the demo's LocalDetector)."""
 
-    def __init__(self, weights: str, imgsz: int = 640, conf: float = 0.1, device: str = "cpu"):
+    def __init__(self, weights: str, imgsz: int = 640, conf: float = 0.1, device: str = "auto"):
+        if device == "auto":
+            device = default_device()
         from ultralytics import YOLO
         self.model, self.imgsz, self.conf, self.device = YOLO(weights), imgsz, conf, device
 

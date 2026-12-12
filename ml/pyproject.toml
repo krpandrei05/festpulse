@@ -6,7 +6,7 @@ requires-python = ">=3.10"
 dependencies = ["numpy", "pyyaml"]
 
 [project.optional-dependencies]
-yolo = ["ultralytics"]
+yolo = ["ultralytics", "lap"]       # lap: ByteTrack's assignment (Ultralytics installs it at run time otherwise)
 demo = ["websockets>=13"]          # ml/demo/server.py, the control-screen stopgap
 dev = ["pytest"]
 

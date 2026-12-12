@@ -222,3 +222,34 @@ def test_the_live_site_takes_its_geometry_from_config_site_yaml_and_sends_the_zo
     # a fall in front of the main stage: medic-2 serves main-front
     r = live.nearest("fallen_person", (230.0, 300.0), "main-front")
     assert r.team_id == "medic-2" and 0 < r.eta_s < 60
+
+
+def test_live_follow_waits_through_a_pause_unless_idle_s_is_given(tmp_path):
+    import shutil
+    import threading
+    import time as _time
+    src = ROOT / "contracts" / "dataset-sample" / "episodes" / "ep-0001"
+    labels = (src / "cams" / "c0" / "labels.jsonl").read_text(encoding="utf-8").splitlines()
+    out = tmp_path / "live"
+    (out / "cams" / "c0").mkdir(parents=True)
+    shutil.copy(src / "episode.json", out / "episode.json")
+    path = out / "cams" / "c0" / "labels.jsonl"
+    path.write_text(labels[0] + "\n", encoding="utf-8")
+
+    def later():
+        _time.sleep(0.8)                                         # a pause longer than idle_s below
+        with path.open("a", encoding="utf-8") as f:
+            f.write(labels[1] + "\n")
+    threading.Thread(target=later, daemon=True).start()
+    steps = rp.follow(out, ["c0"], "labels", poll_s=0.05, idle_s=None)
+    assert [next(steps).line.frame_idx, next(steps).line.frame_idx] == [0, 1]
+
+    started = _time.monotonic()
+    assert len(list(rp.follow(out, ["c0"], "labels", poll_s=0.05, idle_s=0.3))) == 2
+    assert _time.monotonic() - started < 2.0
+
+
+def test_the_detector_device_is_cuda_only_when_available():
+    from festpulse_ml.perception.bridge import default_device
+    torch = pytest.importorskip("torch")
+    assert default_device() == ("cuda" if torch.cuda.is_available() else "cpu")
