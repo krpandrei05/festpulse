@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FestPulse Control – UI mockup (static, docs/ui-brief.md)</title>
+<style>
+  /* Tokens of docs/ui-brief.md §3: the current green theme, without its glow. */
+  :root {
+    --bg: #0C0614; --surface: #150B24; --surface-2: #1E1233; --border: #3A2660;
+    --text: #F2EFF7; --text-muted: #A8A1B6;
+    --accent: #B6FF3B;      /* brand and selection only, never a status */
+    --critical: #FF3B30; --attention: #FFB020; --ok: #3EE8C0;
+    --density: #C8B6FF;     /* one hue, stronger where denser */
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 400 16px/24px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums; }
+  .label { font-size: 14px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  .caption { font-size: 14px; line-height: 16px; color: var(--text-muted); }
+  .display { font-size: 32px; line-height: 40px; font-weight: 600; }
+  .heading { font-size: 20px; line-height: 24px; font-weight: 600; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 4px;
+    font-size: 14px; line-height: 16px; font-weight: 600; border: 1px solid currentColor; }
+  .chip.critical { color: var(--critical); } .chip.attention { color: var(--attention); } .chip.ok { color: var(--ok); }
+  .chip.neutral { color: var(--text-muted); }
+  .chip.fill-critical { background: var(--critical); color: #fff; border-color: var(--critical); }
+  button { font-family: inherit; font-size: 16px; line-height: 24px; font-weight: 600; height: 40px; padding: 0 16px; border-radius: 8px;
+    border: 1px solid var(--border); background: transparent; color: var(--text); }
+  button.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
+  button.resolve { border-color: var(--ok); color: var(--ok); }
+
+  /* layout §6 */
+  header { height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 16px;
+    background: var(--surface); border-bottom: 2px solid var(--accent); }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 20px; line-height: 24px; font-weight: 600; }
+  .brand i { width: 16px; height: 16px; border-radius: 4px; background: var(--accent); display: inline-block; }
+  .sep { width: 1px; height: 32px; background: var(--border); }
+  .ctx { display: flex; align-items: baseline; gap: 16px; }
+  .spacer { flex: 1; }
+  .banner { height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px;
+    background: var(--critical); color: #fff; font-size: 20px; font-weight: 600; }
+  .banner .spacer { flex: 1; }
+  .banner button { border-color: #fff; color: #fff; background: transparent; }
+  main { display: grid; grid-template-columns: 336px 1fr 448px; gap: 16px; padding: 16px; height: calc(1080px - 64px - 56px); }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-height: 0; }
+  .panel > .head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px; }
+
+  /* drone strip §6.2 */
+  .strip { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 16px; overflow: hidden; }
+  .tile { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+  .tile.selected { border: 2px solid var(--accent); }
+  .tile .bar { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 8px; }
+  .tile .name { font-weight: 600; }
+  .tile .img { position: relative; width: 100%; aspect-ratio: 16 / 9; background-color: #000; background-repeat: no-repeat; }
+  .tile.thermal .img { filter: grayscale(1) contrast(1.15); }
+  .tile .img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tile.stale .img { filter: grayscale(1) brightness(.35); }
+  .tile .stale-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--attention); font-weight: 600; }
+  .tile .onimg { position: absolute; left: 8px; top: 8px; }
+
+  /* map §6.3 */
+  .map { position: relative; overflow: hidden; }
+  .map svg { width: 100%; height: 100%; display: block; }
+  .scale { position: absolute; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .scale span:first-child { display: inline-block; width: 157px; height: 8px; border: 1px solid var(--text-muted); border-top: 0; }
+  .legend { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 16px; padding: 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+
+  /* incident queue §6.4 */
+  .queue { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 16px; overflow: hidden; }
+  .card { border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: var(--surface-2);
+    display: flex; flex-direction: column; gap: 8px; }
+  .card.detected { border: 2px solid var(--attention); }
+  .card.confirmed { border: 2px solid var(--critical); }
+  .card .row { display: flex; align-items: center; gap: 8px; }
+  .card .body { display: grid; grid-template-columns: 128px 1fr; gap: 16px; }
+  .crop { width: 128px; height: 128px; border-radius: 8px; border: 1px solid var(--border); position: relative;
+    background-repeat: no-repeat; }
+  .crop::after { content: ""; position: absolute; left: 46px; top: 42px; width: 36px; height: 44px;
+    border: 4px solid var(--critical); border-radius: 2px; }
+  .closed { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px;
+    border: 1px solid var(--border); border-radius: 8px; color: var(--text-muted); }
+  .note { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>FestPulse Control</div>
+  <div class="display">23:31:04</div>
+  <div class="sep"></div>
+  <div class="ctx">
+    <span class="label">Main stage</span>
+    <span>Build-up</span>
+    <span class="display">Drop in 22 s</span>
+    <span class="caption">131 BPM</span>
+    <span class="chip attention">▲ Moshpit risk: elevated</span>
+  </div>
+  <div class="spacer"></div>
+  <span class="chip neutral">SIMULATION</span>
+  <button>🔊 Sound on</button>
+</header>
+<div class="banner">
+  <span>⚠ CRITICAL · Fallen person · main-front, 12 m in front of the sound tower · Medic M2 · 28 s</span>
+  <span class="spacer"></span><button>Confirm</button>
+</div>
+<main>
+  <!-- drone strip -->
+  <section class="panel">
+    <div class="head"><span class="label">Drones</span><span class="caption">3 live · 1 stale</span></div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <!-- map -->
+  <section class="panel map">
+    <svg id="map" viewBox="0 0 1072 944" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="scale"><span></span><span class="caption">20 m</span></div>
+    <div class="legend caption">
+      <span>● person</span><span style="color:var(--critical)">● person down</span>
+      <span style="color:var(--attention)">◯ detected</span><span style="color:var(--critical)">◯ confirmed</span>
+      <span>▢ team</span><span><span style="color:var(--density);opacity:.45">■</span> <span style="color:var(--density)">■</span> density 2–5 · ≥5 /m²</span>
+    </div>
+  </section>
+
+  <!-- incident queue -->
+  <section class="panel">
+    <div class="head"><span class="label">Incidents</span><span class="caption">2 open · 3 closed</span></div>
+    <div class="queue">
+      <div class="card detected">
+        <div class="row"><span class="chip attention">⚠ Detected</span><span class="chip critical">Critical</span>
+          <span class="spacer"></span><span class="caption">12 s ago</span></div>
+        <div class="heading">Fallen person</div>
+        <div class="caption">main-front · 12 m in front of the sound tower</div>
+        <div class="body">
+          <div class="crop" id="crop1"></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span class="caption">Drone T1 · 23:31:04</span>
+            <span class="caption">drone-t1-rgb · persistence</span>
+            <span>→ Medic M2 · <b>28 s</b></span>
+          </div>
+        </div>
+        <div class="row"><button class="primary">Confirm</button><button>Dismiss</button></div>
+      </div>
+      <div class="card confirmed">
+        <div class="row"><span class="chip fill-critical">● Confirmed</span><span class="chip critical">Critical</span>
+          <span class="spacer"></span><span class="caption">1 min 40 s ago</span></div>
+        <div class="heading">Fight</div>
+        <div class="caption">main-golden · 6 m left of the catwalk</div>
+        <div class="body">
+          <div class="crop" id="crop2"></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span class="caption">Drone T2 · 23:29:24</span>
+            <span class="caption">drone-t2-rgb + cam-foh-1 · two sources</span>
+            <span>→ Security S1 · <b>on scene</b></span>
+          </div>
+        </div>
+        <div class="row"><button class="resolve">✓ Resolve</button></div>
+      </div>
+      <div class="closed"><span>Closed (3)</span><span class="chip ok">✓ Resolved 2</span></div>
+    </div>
+  </section>
+</main>
+<script>
+// Static mockup data only: sample drone frames from contracts/dataset-sample (1280 x 720),
+// geometry from config/site.yaml (main stage, front barrier, FOH tower, zones).
+const FRAME = n => `../contracts/dataset-sample/episodes/ep-0001/cams/c1/frames/${String(n).padStart(6, "0")}.jpg`;
+const drones = [
+  { name: "Drone T1", mod: "RGB", fps: 4.9, lat: 310, frame: 0, sel: true, inc: 1 },
+  { name: "Drone T2", mod: "RGB", fps: 5.0, lat: 280, frame: 10, inc: 1 },
+  { name: "Drone T3", mod: "Thermal", fps: 2.0, lat: 420, frame: 20 },
+  { name: "Drone F2", mod: "RGB", stale: 12, frame: 30 },
+];
+const boxes = [[577, 360, 584, 369], [623, 331, 630, 340], [527, 341, 534, 352], [672, 339, 680, 348], [744, 363, 749, 371], [565, 281, 570, 290], [650, 290, 655, 299], [703, 273, 710, 284], [589, 260, 593, 269], [676, 294, 681, 304], [643, 353, 650, 362], [563, 264, 569, 274], [671, 369, 676, 377], [595, 308, 600, 317], [706, 348, 711, 356], [742, 325, 747, 334], [634, 335, 641, 344], [612, 328, 616, 338], [715, 282, 723, 293], [578, 272, 583, 282], [551, 328, 557, 338], [592, 365, 596, 374], [697, 352, 702, 361], [598, 260, 603, 270], [738, 309, 742, 318], [525, 358, 530, 366], [547, 266, 553, 276], [501, 423, 508, 433], [582, 481, 590, 489], [686, 416, 695, 423]];
+// auto-crop: the 16:9 region around all boxes, with a margin, instead of the whole frame
+const bx0 = Math.min(...boxes.map(b => b[0])) - 20, bx1 = Math.max(...boxes.map(b => b[2])) + 20;
+const by0 = Math.min(...boxes.map(b => b[1])) - 20, by1 = Math.max(...boxes.map(b => b[3])) + 20;
+const rh = Math.max(by1 - by0, (bx1 - bx0) * 9 / 16), rw = rh * 16 / 9;
+const rx = (bx0 + bx1) / 2 - rw / 2, ry = (by0 + by1) / 2 - rh / 2, TW = 302, sc = TW / rw;
+document.getElementById("strip").innerHTML = drones.map(d => `
+  <div class="tile${d.sel ? " selected" : ""}${d.stale ? " stale" : ""}${d.mod === "Thermal" ? " thermal" : ""}">
+    <div class="bar"><span><span class="name">${d.name}</span> <span class="caption">· ${d.mod}</span></span>
+      <span class="caption">${d.stale ? "—" : `${d.fps.toFixed(1)} fps · ${d.lat} ms`}</span></div>
+    <div class="img" style="background-image:url(${FRAME(d.frame)});background-size:${1280 * sc}px ${720 * sc}px;background-position:${-rx * sc}px ${-ry * sc}px">
+      ${d.stale ? `<div class="stale-note">No signal · ${d.stale} s</div>` : `
+      <svg viewBox="${rx} ${ry} ${rw} ${rh}">${boxes.map(([a, b, c, e], i) =>
+        `<rect x="${a - 1}" y="${b - 1}" width="${c - a + 2}" height="${e - b + 2}" fill="none" stroke="${i === 0 && d.inc ? "#FF3B30" : "#F4EFFF"}" stroke-width="${i === 0 && d.inc ? 2.5 : 1.2}" opacity="${i === 0 && d.inc ? 1 : .8}"/>`).join("")}</svg>`}
+      ${d.inc ? `<span class="chip critical onimg" style="background:var(--surface)">● ${d.inc} incident</span>` : ""}
+    </div>
+  </div>`).join("");
+// crop at detection: 32 px of source around the person, shown at 128 px
+for (const [id, n, cx, cy] of [["crop1", 0, 580.5, 364.5], ["crop2", 10, 625.5, 335.5]]) {
+  const el = document.getElementById(id);
+  el.style.backgroundImage = `url(${FRAME(n)})`;
+  el.style.backgroundSize = "5120px 2880px";
+  el.style.backgroundPosition = `${-(cx * 4 - 64)}px ${-(cy * 4 - 64)}px`;
+}
+// map: site metres -> svg px (north up)
+const X0 = 163, Y1 = 322, K = 8.0, X = x => (x - X0) * K, Y = y => (Y1 - y) * K;
+const poly = (pts, attrs) => `<polygon points="${pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}" ${attrs}/>`;
+const line = (pts, attrs) => `<polyline points="${pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}" fill="none" ${attrs}/>`;
+const text = (x, y, s, attrs = "") => `<text x="${X(x)}" y="${Y(y)}" font-size="14" font-weight="600" ${attrs}>${s}</text>`;
+const plate = (x, y, s, color) => { const w = s.length * 8 + 16;
+  return `<rect x="${X(x) - 8}" y="${Y(y) - 18}" width="${w}" height="24" rx="4" fill="#17141F" stroke="#2E2839"/>` +
+         text(x, y, s, `fill="${color}" transform="translate(0,-1)"`); };
+let svg = "";
+svg += poly([[167.1, 262.0], [252.7, 234.2], [266.9, 277.9], [181.3, 305.7]], 'fill="none" stroke="#A8A1B6" stroke-dasharray="6 6"');
+svg += poly([[186.0, 304.2], [295.4, 268.6], [337.1, 397.0], [227.8, 432.6]], 'fill="none" stroke="#A8A1B6" stroke-dasharray="6 6"');
+svg += text(166, 312, "MAIN-GOLDEN", 'fill="#A8A1B6"') + text(276, 252, "MAIN-FRONT", 'fill="#A8A1B6"');
+// the crowd stands north of the front barrier, outside the catwalk
+const barrierY = x => 264.8 - (x - 168) * (27.8 / 85.6);
+const inCrowd = (x, y) => y > barrierY(x) + 2 && !(x > 203 && x < 229 && y < 289) && !(x > 220 && x < 237 && y > 298 && y < 314);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// density: one hue, blurred, stronger where denser (overlaps add up); a hot spot near the barrier
+svg += '<defs><filter id="heat" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter></defs><g filter="url(#heat)">';
+for (let i = 0; i < 70; i++) { const x = 178 + rnd() * 78, y = 252 + rnd() * 52; if (!inCrowd(x, y)) continue;
+  svg += `<circle cx="${X(x)}" cy="${Y(y)}" r="${K * 5}" fill="#C8B6FF" opacity=".16"/>`; }
+for (let i = 0; i < 14; i++) { const x = 226 + rnd() * 14, y = 284 + rnd() * 10;
+  svg += `<circle cx="${X(x)}" cy="${Y(y)}" r="${K * 3.5}" fill="#C8B6FF" opacity=".30"/>`; }
+svg += "</g>";
+svg += poly([[169.8, 231.6], [232.6, 211.2], [241.3, 237.9], [178.5, 258.3]], 'fill="#211C2B" stroke="#A8A1B6" stroke-width="2"');
+svg += poly([[207.0, 249.0], [212.7, 247.1], [224.2, 282.3], [218.5, 284.2]], 'fill="#211C2B" stroke="#A8A1B6" stroke-width="2"');
+svg += text(190, 236, "MAIN STAGE", 'fill="#F2EFF7"');
+svg += line([[168.0, 264.8], [206.0, 252.5], [215.6, 282.0], [218.2, 285.3], [222.1, 285.6], [225.0, 283.1], [225.1, 278.9], [215.6, 249.4], [253.6, 237.0]], 'stroke="#A8A1B6" stroke-width="3" stroke-dasharray="8 6"');
+svg += poly([[222.4, 302.9], [231.9, 299.8], [235.0, 309.3], [225.5, 312.4]], 'fill="none" stroke="#A8A1B6"');
+svg += text(222, 316, "FOH", 'fill="#A8A1B6"');
+for (let i = 0; i < 900; i++) { const x = 172 + rnd() * 88, y = 245 + rnd() * 62;
+  if (!inCrowd(x, y)) continue;
+  svg += `<circle cx="${X(x)}" cy="${Y(y)}" r="3" fill="#F2EFF7"/>`; }
+// teams, routes
+const teams = [["M", 240, 318, "Medic M2"], ["M", 176, 290, "Medic M1"], ["S", 262, 262, "Security S1"], ["W", 200, 316, "Steward W1"]];
+svg += line([[240, 318], [231, 296]], 'stroke="#A8A1B6" stroke-dasharray="4 6"');
+svg += line([[262, 262], [199, 289]], 'stroke="#A8A1B6" stroke-dasharray="4 6"');
+for (const [l, x, y, n] of teams) {
+  svg += `<rect x="${X(x) - 12}" y="${Y(y) - 12}" width="24" height="24" rx="4" fill="#17141F" stroke="#F2EFF7" stroke-width="2"/>`;
+  svg += text(x, y, l, `fill="#F2EFF7" text-anchor="middle" transform="translate(0,5)"`);
+  svg += plate(x + 2.5, y + 2.5, n === "Medic M2" ? "Medic M2 · 28 s" : n === "Security S1" ? "Security S1 · on scene" : n, "#F2EFF7"); }
+// incidents: detected amber ring with "!", confirmed thick red ring, person visible inside
+svg += `<circle cx="${X(231)}" cy="${Y(296)}" r="26" fill="none" stroke="#FFB020" stroke-width="3"/>`;
+svg += `<circle cx="${X(231)}" cy="${Y(296)}" r="6" fill="#FF3B30" stroke="#F2EFF7" stroke-width="1.5"/>`;
+svg += plate(235.5, 298, "⚠ Fallen person · detected", "#FFB020");
+svg += `<circle cx="${X(199)}" cy="${Y(289)}" r="28" fill="none" stroke="#FF3B30" stroke-width="5"/>`;
+svg += plate(204, 291, "● Fight · confirmed", "#FF3B30");
+document.getElementById("map").innerHTML = svg;
+</script>
+</body>
+</html>
