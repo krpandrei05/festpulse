@@ -127,12 +127,22 @@ def follow(folder: Path, sensors: list[str], source: str, poll_s: float = 0.2,
 
 # --- the chain -------------------------------------------------------------------------------
 
-def label_detector(conf: float = 0.9) -> Callable:
+def label_detector(conf: float = 0.9, identities: bool = False) -> Callable:
     """Detector stand-in: the label boxes of the frame, as upright persons (posture is
-    decided by the bridge's box-shape rule, as for a real detector)."""
-    def detect(step: Step) -> list[Box]:
-        return [Box(*p.bbox, conf=conf, cls="person") for p in step.line.people]
+    decided by the bridge's box-shape rule, as for a real detector). With identities, each
+    box comes with the simulator's person id, for `OracleTracker`."""
+    def detect(step: Step) -> list:
+        boxes = [Box(*p.bbox, conf=conf, cls="person") for p in step.line.people]
+        return list(zip([p.pid for p in step.line.people], boxes)) if identities else boxes
     return detect
+
+
+class OracleTracker:
+    """Track ids straight from the simulator (synthetic scenarios only): perfect identity,
+    so the analyzers are judged without tracker id switches. Real images use ByteTrack."""
+
+    def update(self, tracked: list) -> list:
+        return list(tracked)
 
 
 def image_detector(weights: Path, imgsz: int) -> Callable:
@@ -153,13 +163,15 @@ class Pipeline:
     def __init__(self, episode: Episode, detectors: dict[str, Callable], analyzers: str,
                  audit: Path | None = None, posture: PostureRule | None = None,
                  echo: Callable[[str], None] = print, activities: str = "",
-                 stage: Callable[[float], StageContext | None] | None = None):
+                 stage: Callable[[float], StageContext | None] | None = None,
+                 oracle_ids: bool = False):
         self.episode, self.echo, self.stage = episode, echo, stage
         self.lock = threading.RLock()
         self.activity_analyzers = [load_analyzer(r) for r in activities.split(",") if r.strip()]
         self.activities: dict[str, list] = {}
         self.latest: dict[str, FrameObs] = {}
         self.camera_now: dict = {}
+        self.latest_image: dict[str, Path | None] = {}
         self.mapper: GroundMapper | None = None
         self.grids: deque = deque()
         self.now: float | None = None
@@ -175,7 +187,7 @@ class Pipeline:
         self.perception: dict[str, Perception] = {}
         for s, det in detectors.items():
             self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
-                                            tracker=Tracker())
+                                            tracker=OracleTracker() if oracle_ids else Tracker())
         self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}
         self.next_tick: float | None = None
         self.incidents: dict[str, object] = {}
@@ -198,6 +210,7 @@ class Pipeline:
         obs = self.perception[step.sensor_id].observe(step, ts, step.line.frame_idx, cam)
         self.perception_ms.append((time.perf_counter() - start) * 1000)
         self.latest[step.sensor_id] = obs
+        self.latest_image[step.sensor_id] = step.image
         q = self.frames[step.sensor_id]
         q.append(obs)
         while q and ts - q[0].ts > KEEP_S:
@@ -276,7 +289,10 @@ class Pipeline:
             cams = []
             for s, obs in self.latest.items():
                 cam = self.cams[s]
-                cams.append({"sensor": s, "kind": cam.kind})
+                cams.append({"sensor": s, "kind": cam.kind, "width": cam.width, "height": cam.height,
+                             "image": self.latest_image.get(s) is not None, "frame_id": obs.frame_id,
+                             "boxes": [[round(t.box.x1), round(t.box.y1), round(t.box.x2), round(t.box.y2),
+                                        int(t.box.cls == "person_down")] for t in obs.tracks]})
             incidents = [{"id": i.incident_id, "type": _v(i.type), "level": i.level, "state": i.state,
                           "raised_by": i.raised_by, "x": i.location.ground[0], "y": i.location.ground[1],
                           "sigma": i.location.sigma_m, "sources": [x.sensor_id for x in i.sources],

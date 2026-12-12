@@ -35,6 +35,7 @@ sys.path[:0] = [str(REPO / "ml" / "scripts"), str(REPO / "ml")]
 
 import run_pipeline as rp                                          # noqa: E402
 from demo.scenario import write_demo                               # noqa: E402
+from demo.site import DemoSite                                     # noqa: E402
 from demo.stage import CueStage                                    # noqa: E402
 from fp_contracts.dataset import Episode                           # noqa: E402
 
@@ -69,9 +70,52 @@ class Runner:
             self.pipeline = self.make_pipeline()
 
 
-def page_response(path: str) -> Response | None:
+def festival_clock(t: float | None, start_s: int = 23 * 3600 + 30 * 60) -> str | None:
+    """Festival time at episode time t (the demo night starts at 23:30)."""
+    if t is None:
+        return None
+    s = int(start_s + t) % 86400
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def moshpit_risk(stage: dict | None) -> str | None:
+    """'maximum (drop window)' etc.: the stage's readiness and why."""
+    if not stage:
+        return None
+    why = ("drop window" if stage["phase"] in ("drop", "build_up")
+           else "drop coming" if stage["readiness"] == "elevated" else "no drop near")
+    return f"{stage['readiness']} ({why})"
+
+
+def decorate(snap: dict, pipeline, site: DemoSite | None, simulation: bool) -> dict:
+    """The pipeline's snapshot plus what only the screen needs."""
+    snap["simulation"] = simulation
+    snap["moshpit_risk"] = moshpit_risk(snap.get("stage"))
+    if site is None:
+        snap["clock"] = festival_clock(snap["t"])
+        return snap
+    snap["clock"] = site.clock(snap["t"])
+    snap["site"] = site.static()
+    grid = pipeline.grids[-1] if pipeline.grids else None
+    open_ = [i for i in snap["incidents"] if i["state"] not in ("resolved", "handed_over", "dismissed")]
+    teams = site.assign(open_, snap["zone"], grid)
+    for inc in snap["incidents"]:
+        r = teams.get(inc["id"])
+        inc["responder"] = None if r is None else {"team": r.team_id, "name": r.name, "role": r.role,
+                                                     "eta_s": r.eta_s, "path": r.path}
+    return snap
+
+
+def page_response(path: str, frame: callable = lambda sensor: None) -> Response | None:
     if path.split("?")[0] == "/ws":
         return None                                                # websocket handshake
+    if path.startswith("/frame/"):
+        image = frame(path.split("?")[0].removeprefix("/frame/"))
+        if image is None or not Path(image).exists():
+            return Response(404, "Not Found", Headers({"Content-Length": "0"}), b"")
+        body = Path(image).read_bytes()
+        return Response(200, "OK", Headers({"Content-Type": "image/jpeg", "Content-Length": str(len(body)),
+                                            "Cache-Control": "no-store"}), body)
     if path.split("?")[0] in ("/", "/index.html"):
         body = (HERE / "index.html").read_bytes()
         return Response(200, "OK", Headers({"Content-Type": "text/html; charset=utf-8",
@@ -80,7 +124,8 @@ def page_response(path: str) -> Response | None:
     return Response(404, "Not Found", Headers({"Content-Length": "0"}), b"")
 
 
-async def main_async(runner: Runner, host: str, port: int) -> None:
+async def main_async(runner: Runner, host: str, port: int, site: DemoSite | None = None,
+                     simulation: bool = False) -> None:
     clients = set()
 
     async def handler(ws):
@@ -103,11 +148,13 @@ async def main_async(runner: Runner, host: str, port: int) -> None:
     async def push():
         while True:
             if clients:
-                broadcast(clients, json.dumps({"type": "state", **runner.pipeline.snapshot()}))
+                snap = decorate(runner.pipeline.snapshot(), runner.pipeline, site, simulation)
+                broadcast(clients, json.dumps({"type": "state", **snap}))
             await asyncio.sleep(0.2)
 
     async with serve(handler, host, port,
-                     process_request=lambda conn, req: page_response(req.path)):
+                     process_request=lambda conn, req: page_response(
+                         req.path, lambda s: runner.pipeline.latest_image.get(s))):
         print(f"control screen: http://{'localhost' if host in ('0.0.0.0', '127.0.0.1') else host}:{port}/")
         await push()
 
@@ -130,6 +177,10 @@ def main() -> None:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--audit", type=Path)
+    p.add_argument("--site", type=Path, default=None,
+                   help="provisional site (stage, barrier, exits, team bases, clock); default "
+                        "ml/demo/site_demo.yaml with --demo, none otherwise: it is laid out for the "
+                        "synthetic scenario, not for the Unity scene")
     args = p.parse_args()
 
     if args.demo:
@@ -141,6 +192,7 @@ def main() -> None:
         episode = Episode.model_validate_json((args.live / "episode.json").read_text(encoding="utf-8"))
     elif args.dataset and args.episode:
         ds, ep_id, source = SynthDataset(args.dataset), args.episode, args.source or "images"
+        episode = None
     else:
         p.error("give --demo, --live <folder>, or a dataset and --episode")
     episode = episode or ds.episode(ep_id)
@@ -148,14 +200,16 @@ def main() -> None:
     kinds = {c.sensor_id: c.kind for c in episode.cameras}
     stage = CueStage(args.cues, offset_s=args.music_offset_s) if args.cues and args.cues.exists() else None
 
+    oracle = args.demo and source == "labels"        # synthetic: identities from the simulator
+
     def detectors():
         if source == "labels":
-            return {s: rp.label_detector() for s in sensors}
+            return {s: rp.label_detector(identities=oracle) for s in sensors}
         return {s: rp.image_detector(args.weights, 1280 if kinds[s] == "drone" else 640) for s in sensors}
 
     def make_pipeline():
         return rp.Pipeline(episode, detectors(), args.analyzers, args.audit, PostureRule(),
-                           activities="cyclic-motion@1", stage=stage)
+                           activities="cyclic-motion@1", stage=stage, oracle_ids=oracle)
 
     def make_steps():
         return (rp.follow(args.live, sensors, source) if args.live
@@ -166,7 +220,9 @@ def main() -> None:
     print(f"episode {episode.episode_id}, sensors {sensors}, source {source}, speed {args.speed}"
           + (f", cues {stage.track_id} (+{args.music_offset_s:.0f} s)" if stage else ""))
     try:
-        asyncio.run(main_async(runner, args.host, args.port))
+        site_path = args.site or (HERE / "site_demo.yaml" if args.demo else None)
+        site = DemoSite(site_path, REPO / "config" / "teams.yaml") if site_path else None
+        asyncio.run(main_async(runner, args.host, args.port, site, simulation=args.demo))
     except KeyboardInterrupt:
         pass
 
