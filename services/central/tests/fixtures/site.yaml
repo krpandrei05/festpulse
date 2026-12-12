@@ -1,0 +1,5 @@
+# Test stand-in for config/site.yaml (docs/architecture.md section 5): only the fields central reads.
+zones:
+  - {id: main-front, adjacent: [main-golden], stage: main}
+  - {id: main-golden, adjacent: [main-front, gate-main], stage: main}
+  - {id: gate-main, adjacent: [main-golden]}

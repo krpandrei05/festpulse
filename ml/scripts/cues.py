@@ -4,7 +4,7 @@
     python ml/scripts/cues.py rule path/to/track.mp3 --track-id neon-rush --out-dir config/cues
     # then copy <id>.rule.json to <id>.json and correct its "cues" by ear
 
-    # rule-vs-hand gap, one JSON line per (track, cue type), for docs/results.md
+    # rule-vs-hand gap, one JSON line per (track, cue type) present in the hand file
     python ml/scripts/cues.py gap config/cues --tol 1.0
 """
 
@@ -53,7 +53,10 @@ def cmd_gap(args: argparse.Namespace) -> None:
             continue
         rule = from_cue_file(json.loads(rule_path.read_text()))
         hand = from_cue_file(json.loads(hand_path.read_text()))
+        checked = {c.type for c in hand.cues}    # types the hand file checked; others not scored
         for kind, gap in compare_cues(rule, hand, args.tol).items():
+            if kind not in checked:
+                continue
             print(json.dumps({"track_id": hand.track_id, "type": kind, "tol_s": args.tol,
                               "bpm_rule": rule.bpm, "bpm_hand": hand.bpm, **dataclasses.asdict(gap)}))
 

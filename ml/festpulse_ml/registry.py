@@ -19,6 +19,8 @@ ENTRIES: dict[str, str] = {
     "lying-persistence@1": "festpulse_ml.rules.lying_persistence:LyingPersistence",
     "asym-motion@1": "festpulse_ml.rules.asym_motion:AsymMotion",
     "cyclic-motion@1": "festpulse_ml.rules.cyclic_motion:CyclicMotion",
+    "intrusion-polygon@1": "festpulse_ml.rules.intrusion_polygon:IntrusionPolygon",
+    "density-threshold@1": "festpulse_ml.rules.density_threshold:DensityThreshold",
 }
 
 

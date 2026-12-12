@@ -15,8 +15,10 @@ def test_parameters_reach_the_analyzer():
 
 
 def test_every_available_name_loads():
+    required = {"intrusion-polygon@1": {"areas": [[(0, 0), (1, 0), (1, 1)]]}}
     for ref in available():
-        assert f"{load(ref).name}@{load(ref).version}" == ref
+        a = load(ref, **required.get(ref, {}))
+        assert f"{a.name}@{a.version}" == ref
 
 
 def test_an_unknown_name_lists_what_exists():

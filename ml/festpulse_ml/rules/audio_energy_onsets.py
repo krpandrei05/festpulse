@@ -29,6 +29,8 @@ DROP_MIN_AFTER = 0.6    # a drop lands in a section with strong kick and bass
 MIN_GAP_S = 16.0        # two drops (or breakdowns) are at least this far apart
 SNAP_S = 0.5            # drop snapped to the strongest low-band onset within this
 BUILD_FRAC = 0.15       # build-up starts where loudness leaves the bottom 15% of its climb
+PRE_DROP_S = 2.0        # the near-silent gap many tracks put right before a drop
+MAX_BUILD_S = 32.0      # a build-up is searched for at most this long before its drop
 BPM_RANGE = (60.0, 200.0)
 BPM_FOLD = (90.0, 180.0)
 
@@ -127,9 +129,13 @@ def _jump(v: np.ndarray, side: int) -> np.ndarray:
 
 
 def _peaks(score: np.ndarray, level: np.ndarray, side: int, min_gap: int, up: bool) -> list[int]:
-    """Strongest point of each run where score >= JUMP, kept if the louder side is loud."""
+    """Strongest point of each run where score >= JUMP, kept if the louder side is loud.
+
+    Candidates closer than min_gap keep the stronger one, not the earlier one: an intro hit
+    must not hide the real drop a few bars later.
+    """
     ok = np.nan_to_num(score, nan=-np.inf) >= JUMP
-    picked: list[int] = []
+    candidates: list[int] = []
     i = 0
     while i < len(ok):
         if not ok[i]:
@@ -140,10 +146,14 @@ def _peaks(score: np.ndarray, level: np.ndarray, side: int, min_gap: int, up: bo
             j += 1
         k = i + int(np.argmax(score[i:j]))
         loud_side = level[k:k + side].mean() if up else level[max(0, k - side):k].mean()
-        if loud_side >= DROP_MIN_AFTER and (not picked or k - picked[-1] >= min_gap):
-            picked.append(k)
+        if loud_side >= DROP_MIN_AFTER:
+            candidates.append(k)
         i = j
-    return picked
+    picked: list[int] = []
+    for k in sorted(candidates, key=lambda k: -score[k]):
+        if all(abs(k - p) >= min_gap for p in picked):
+            picked.append(k)
+    return sorted(picked)
 
 
 def _snap(i: int, onset: np.ndarray, radius: int) -> int:
@@ -162,7 +172,13 @@ def _after_last_onset(i: int, onset: np.ndarray, beat: int) -> int:
 
 
 def _build_up_start(loud: np.ndarray, start: int, drop: int, hop_s: float) -> int | None:
-    end = drop - round(1.0 / hop_s)
+    """Where loudness leaves the quiet section's floor on its climb into the drop.
+
+    The last PRE_DROP_S before the drop are left out: many tracks cut to near silence for a
+    beat or two right before it, and that gap is not where the build-up starts.
+    """
+    start = max(start, drop - round(MAX_BUILD_S / hop_s))
+    end = drop - round(PRE_DROP_S / hop_s)
     if end - start < round(2.0 / hop_s):
         return None
     floor = loud[start:end].min()

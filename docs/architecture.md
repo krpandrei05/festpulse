@@ -200,6 +200,10 @@ Owns the zones in `FP_ZONES` (demo: all). All state is keyed by zone. Modules:
    - **two sources:** a candidate of the same type from another sensor within `max(3 m, 2·σ_combined)` and 3 s; or
    - **persistence:** the same sensor keeps producing it for `persist_s` (type-specific). Analyzers that already require the signal over time (fallen person, fight, critical density) get `persist_s` = 1 s, so time is not counted twice and a single-source incident is not delayed; frame-level rules (intrusion) get 2 s.
    A new candidate within 5 m of an open incident of the same type attaches to it as a source instead of raising a new one. **Stage context never blocks raising** for fallen person, fight and flight from a point (DD §9.3); it is an input only to the moshpit analyzer and can only raise a level.
+   - "Keeps producing" means the same sensor and type, within 5 m, with pauses of at most 2.5 s.
+   - The incident's location is that of the source with the smallest `sigma_m` among those reporting in the last 3 s. The incident is republished on a new source, a level or state change, or a move of more than 1 m.
+   - After an incident closes, candidates of the same type within 5 m are ignored for 60 s and audited once.
+   - A `critical_density` candidate with `evidence.level` ≥ 3 is critical, 2 is attention (as `density-threshold` reports it).
 5. **Incident manager.** State machine, levels, timers, assignments, recommended actions from `procedures.yaml`, alerts per zone and role (section 7.6), escalation (section 10). Publishes the retained incident state.
 6. **Rate requests.** Sets `fp/sensor/{sensor}/rate`: 5 fps for sensors with an open candidate, open incident in their footprint, or a live view lease; 1–2 fps otherwise. The simulator's budget does the rest.
 7. **Routing.** A* on the 2 m grid over `walkable`, cost `1 + α·density`, cells above 5 people/m² impassable except the goal. Recomputed every 5 s while a team is en route and republished on `fp/team/{team}/dispatch`. Landmark text: nearest landmark within 60 m, "`{d}` m {left of | right of | in front of | behind} `{landmark}`" relative to the landmark's `facing`.
@@ -423,17 +427,19 @@ detected ──confirm──► confirmed ──dispatch──► dispatched ─
 
 Central sets `on_scene` itself when the assigned team's position is within 10 m of the incident (actor `system`); this closes the demo loop when the medic avatar arrives. The incident's `state` is its lead (first) assignment's state. **Command**: `{"v","ts","request_id","client_id","incident_id","cmd","args":{},"actor"}`. Invalid commands are answered on `fp/client/{client}/error`; valid ones show up as the new incident state.
 
+Central marks only an `acknowledged` or `en_route` team `on_scene`. A `resolve` or `handover` by control or the lead team closes every assignment; a supporting team's closes only its own. Control names the role it wants in `request_reinforcement` `args.role` (default: the roles already assigned), and `accept_reinforcement` adds the assignment as `acknowledged`.
+
 **Levels and who is alerted** (defaults, in `procedures.yaml`):
 
-| Type | Level | At `detected` | After `dispatch` |
+| Type | Level | At `detected` | After `confirmed` |
 |---|---|---|---|
-| fallen_person, fight, smoke_fire | critical | control | dispatched team; action roles |
+| fallen_person, fight, smoke_fire | critical | control | action roles; the team, at `dispatch` |
 | critical_density ≥ 5 /m² sustained, or ≥ 4 with turbulence | critical | control | stewards and security of the zone; stage manager (pause show) |
 | critical_density ≥ 4 /m² | attention | control | stewards of the zone |
 | intrusion | attention | control | security of the zone |
 | density ≥ 2 /m² | info | map only, no incident | — |
 
-A density incident may rise from attention to critical; it never drops while open. Field teams get nothing before the operator confirms (DD §3.3). An alert not acknowledged within 60 s re-alerts control.
+A density incident may rise from attention to critical; it never drops while open. Field teams get nothing before the operator confirms (DD §3.3): at `confirm` the zone's roles in the table and the roles that have an action are alerted, at `dispatch` the dispatched team's role. An alert not acknowledged within 60 s (no `confirm` or `dismiss` from control, no `ack` from a dispatched team) re-alerts control, every 60 s.
 
 **Alert** `{"v","ts","alert_id","incident_id","zone","role","level","title","location","kind":"new"|"update"|"reinforcement"|"reminder"}`.
 

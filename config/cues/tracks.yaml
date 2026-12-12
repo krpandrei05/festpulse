@@ -1,0 +1,13 @@
+# Stage tracks with cue files in this folder (ticket S6, architecture §6.5).
+# Audio files are not in git: download from `source`, check `sha256`.
+# <track_id>.rule.json = audio-energy-onsets@1 output; <track_id>.json = hand-corrected (stagectx reads this one).
+tracks:
+  - track_id: techno-festival
+    title: Techno Festival Vol. 2
+    artist: Sascha Ende
+    source: https://ende.app/en/song/13643-techno-festival-vol-2
+    license: CC BY 4.0
+    attribution: "Techno Festival Vol. 2 by Sascha Ende — ende.app License: CC BY 4.0 (ende.app/standard-license)"
+    file: techno_festival.mp3
+    sha256: a515dc66284a688e3d0c9569caec7ee5d8cffb8a518ba528a6262123e4d78903
+    duration_s: 204.72

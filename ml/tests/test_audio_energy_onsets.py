@@ -107,3 +107,22 @@ def test_stereo_input_is_mixed_down():
 def test_numbers_are_plain_python_floats(analysis):
     assert type(analysis.bpm) is float and type(analysis.duration_s) is float
     assert all(type(c.t_s) is float for c in analysis.cues)
+
+
+def test_of_two_close_drops_the_stronger_wins_not_the_earlier():
+    from festpulse_ml.rules.audio_energy_onsets import _peaks
+    score = np.zeros(400)
+    score[100], score[250] = 0.5, 0.8                 # second jump stronger, 15 steps later
+    level = np.ones(400)
+    assert _peaks(score, level, side=10, min_gap=160, up=True) == [250]
+
+
+def test_a_silent_gap_right_before_the_drop_does_not_hide_the_build_up():
+    gap = np.zeros(int(1.0 * SR), dtype=np.float32)          # a beat of silence, then the drop
+    track = np.concatenate([beats(8, 0.4) + pad(8, 0.05), pad(8, 0.05),
+                            (pad(7, 0.05) + riser(7, 0.3)), gap,
+                            beats(16, 1.0) + 0.3 * np.sin(2 * np.pi * 55 * np.arange(16 * SR) / SR)])
+    out = AudioEnergyOnsets().analyze_track(track.astype(np.float32), SR)
+    assert cue_times(out, "drop") == [pytest.approx(24.0, abs=0.3)]
+    (b,) = cue_times(out, "build_up")
+    assert 14.0 <= b <= 21.0

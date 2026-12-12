@@ -3,10 +3,11 @@ name = "festpulse-ml"
 version = "0.1.0"
 description = "FestPulse ML: detectors, analyzers, rule twins and evaluation"
 requires-python = ">=3.10"
-dependencies = ["numpy"]
+dependencies = ["numpy", "pyyaml"]
 
 [project.optional-dependencies]
 yolo = ["ultralytics"]
+demo = ["websockets>=13"]          # ml/demo/server.py, the control-screen stopgap
 dev = ["pytest"]
 
 [build-system]
