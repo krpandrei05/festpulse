@@ -51,6 +51,7 @@ from fp_contracts.ml import Box, FrameObs, SensorWindow, StageContext     # noqa
 from festpulse_ml.data.synth import SynthDataset                          # noqa: E402
 from festpulse_ml.data.synth_windows import EPOCH0                        # noqa: E402
 from festpulse_ml.perception.bridge import Perception, Tracker, episode_camera  # noqa: E402
+from festpulse_ml.perception.ground_tracker import GroundTracker  # noqa: E402
 from festpulse_ml.perception.ground_map import GroundMapper, footprint_bounds  # noqa: E402
 from festpulse_ml.perception.posture import PostureRule                   # noqa: E402
 from festpulse_ml.registry import load as load_analyzer                   # noqa: E402
@@ -167,7 +168,8 @@ class Pipeline:
                  audit: Path | None = None, posture: PostureRule | None = None,
                  echo: Callable[[str], None] = print, activities: str = "",
                  stage: Callable[[float], StageContext | None] | None = None,
-                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS):
+                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS,
+                 tracker: str = "ground"):
         """motion_kinds: camera kinds that asym-motion and cyclic-motion run on (None: all).
         From a low fixed camera over a dense crowd, boxes of people one behind the other
         overlap and ByteTrack swaps ids, which those rules read as fights and pits; a drone
@@ -199,7 +201,8 @@ class Pipeline:
         self.perception: dict[str, Perception] = {}
         for s, det in detectors.items():
             self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
-                                            tracker=OracleTracker() if oracle_ids else Tracker())
+                                            tracker=OracleTracker() if oracle_ids
+                                            else GroundTracker() if tracker == "ground" else Tracker())
         self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}
         self.next_tick: float | None = None
         self.incidents: dict[str, object] = {}

@@ -170,6 +170,8 @@ def main() -> None:
     p.add_argument("--source", choices=("images", "labels"), default=None,
                    help="default: labels for --demo, images otherwise")
     p.add_argument("--analyzers", default=rp.DEFAULT_ANALYZERS)
+    p.add_argument("--tracker", choices=("ground", "bytetrack"), default="ground",
+                   help="track ids from ground points (default) or ByteTrack's box overlap")
     p.add_argument("--motion-kinds", default="drone,tethered,free",
                    help="camera kinds asym-motion and cyclic-motion run on, or 'all'")
     p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
@@ -214,6 +216,7 @@ def main() -> None:
     def make_pipeline():
         return rp.Pipeline(episode, detectors(), args.analyzers, args.audit, PostureRule(),
                            activities="cyclic-motion@1", stage=stage, oracle_ids=oracle,
+                           tracker=args.tracker,
                            motion_kinds=None if args.motion_kinds == "all"
                            else tuple(k.strip() for k in args.motion_kinds.split(",")))
 
