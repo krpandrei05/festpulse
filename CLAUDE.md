@@ -6,7 +6,7 @@ Start each session with `docs/handoff.md`, then the current phase in `docs/plan.
 
 ## Rules
 - Language: talk to the user in Romanian; write every file, code comment and commit in English.
-- Ownership: the teammate (T) owns `ml/`; Andrei (A) owns `sim/`, `services/`, `apps/`; `contracts/` is shared (`docs/architecture.md` §13). Edit only the folders of the person at the keyboard (`git config user.name`).
+- Ownership: Solomon (S), the teammate, owns `ml/`; Andrei (A) owns `sim/`, `services/`, `apps/`; `contracts/` is shared (`docs/architecture.md` §13). Edit only the folders of the person at the keyboard; one exception: A writes `intrusion-polygon` and `density-threshold` in `ml/festpulse_ml/rules/` through a PR that S reviews (`git config user.name`).
 - `docs/` changes are announced to the other person before committing.
 - Branches: each person works on their own branch (`ml/...`, `sim/...`) and merges to `main` when a piece works.
 

@@ -1,6 +1,6 @@
 # Handoff: Phase 2 (A) done → Phase 3 (Tickets)
 
-Written 12 Dec 2026, at the end of Andrei's (A) Phase 2 session. The next session is Phase 3 in `docs/plan.md` (A + T, `to-tickets`). The teammate's (T) Phase 2 status is not known from this session; ask.
+Written 12 Dec 2026, at the end of Andrei's (A) Phase 2 session. The next session is Phase 3 in `docs/plan.md` (A + S, `to-tickets`). Solomon's (S) Phase 2 status is not known from this session; ask.
 
 ## State
 
@@ -30,7 +30,7 @@ Written 12 Dec 2026, at the end of Andrei's (A) Phase 2 session. The next sessio
 
 ## Carried over, still open
 
-- `docs/architecture.md` §19: T's open points close at the latest in Phase 3; point 5 (which rule twins T takes) affects the work split.
+- `docs/architecture.md` §19: S's open points close at the latest in Phase 3; point 5 (which rule twins S takes) affects the work split.
 - `docs/architecture.md` §13 suggests moving a minimal data-mode export in Phase 4A to right after "a small crowd" and "cameras"; decide it in Phase 3.
 - The realism test grew (ML gate G1 in `docs/plan.md`; `docs/architecture.md` §19 point 7): drone frames at 50, 70 and 120 m with two fields of view, compared at 640, 1280 and 2×2 tiling. People may be only a few pixels tall from drones.
 - Site sources for building the world (Phase 4):
@@ -45,7 +45,7 @@ Written 12 Dec 2026, at the end of Andrei's (A) Phase 2 session. The next sessio
 - Questions in numbered rounds with a recommendation after each; explain terms plainly, and state proposed defaults explicitly when asking anyone to confirm something.
 - Verify facts on the web rather than from memory (this session's first answer on the latest Unity LTS was outdated).
 - Step-by-step guidance for GUI work, one checkpoint at a time, confirmed with screenshots.
-- Commit and push only when asked. A's work goes on a `sim/...` branch and is fast-forwarded into `main` when it works. `docs/` changes are announced to T before committing.
+- Commit and push only when asked. A's work goes on a `sim/...` branch and is fast-forwarded into `main` when it works. `docs/` changes are announced to S before committing.
 
 ## Suggested skills
 
