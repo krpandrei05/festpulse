@@ -55,6 +55,41 @@ class Series:
     def mean_xy(self) -> np.ndarray:
         return self.xy.mean(axis=0)
 
+    @cached_property
+    def spread(self) -> float:
+        """RMS distance from the mean position, metres. Unlike speed, it does not grow with
+        the frame rate when positions jitter."""
+        return float(np.sqrt(((self.xy - self.mean_xy) ** 2).sum(axis=1).mean())) if len(self.xy) else 0.0
+
+
+def agitated(tracks: dict[int, "Series"], min_span_s: float, min_speed: float, max_straightness: float,
+             min_spread_m: float, above_crowd: float, crowd_m: float,
+             max_floor_m: float = 0.5) -> list["Series"]:
+    """Tracks that move fast without travelling, and more than position noise explains.
+
+    Speed along the path grows with per-frame jitter: a detector box bottom shaking 2 px
+    from a fixed camera 30-45 m away makes people who only dance look like they run at
+    1-3 m/s. So a track must also spread at least min_spread_m around its mean position
+    and above_crowd x the median spread of the tracks within crowd_m of it (the same
+    distance from the camera, so the same jitter): the crowd's own spread is the noise floor.
+    The floor is capped at max_floor_m, about the most a detector's jitter gives (2 px from
+    45 m), so a pit with nobody calm around it does not raise its own floor.
+    """
+    cand = [s for s in tracks.values() if s.span_s >= min_span_s and s.speed >= min_speed
+            and s.straightness <= max_straightness and s.spread >= min_spread_m]
+    if not cand:
+        return []
+    all_tracks = list(tracks.values())
+    means = np.array([s.mean_xy for s in all_tracks])
+    spreads = np.array([s.spread for s in all_tracks])
+    out = []
+    for s in cand:
+        near = np.linalg.norm(means - s.mean_xy, axis=1) <= crowd_m
+        floor = min(float(np.median(spreads[near])), max_floor_m) if near.sum() >= 5 else 0.0
+        if s.spread >= above_crowd * floor:
+            out.append(s)
+    return out
+
 
 def _torso_horizontal(kp: np.ndarray) -> bool:
     torso = kp[[5, 6, 11, 12]]                      # COCO-17 shoulders and hips
