@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "ts": 1765564812000,
+  "sensor_id": "cam-foh-1",
+  "state": "online",
+  "fps_in": 5.0,
+  "fps_out": 5.0,
+  "infer_ms_p50": 3.1,
+  "infer_ms_p95": 4.8,
+  "tracks": 37,
+  "model": "fp-person-det@1.0.0"
+}

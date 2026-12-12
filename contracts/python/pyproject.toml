@@ -1,0 +1,19 @@
+[project]
+name = "fp-contracts"
+version = "1.0.0"
+description = "FestPulse shared v1 contract: MQTT messages (Pydantic) and ML interfaces"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2", "numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["fp_contracts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
