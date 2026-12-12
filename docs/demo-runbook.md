@@ -27,6 +27,20 @@
 | **G** | trimite ambulanța manual |
 | **B** | bătaie: **NU o apăsa în demo**, nu e detectată |
 
+## Vederi în Unity (fereastra Game)
+| Tastă | Ce arată |
+|---|---|
+| **1** | ansamblu |
+| **2** | drona care patrulează, văzută din spate |
+| **3** | ce vede drona care detectează (infraroșu) |
+| **4** | ce vede drona care patrulează |
+| **5** | moshpit |
+| **6** | omul căzut |
+| **7** | bătaia (doar vizual) |
+| **8** | ambulanța, urmărită |
+
+Zbor liber: **WASD**, **Q/E** jos/sus, **Shift** mai repede, click dreapta ținut ca să rotești. **H** ascunde textul de pe ecran.
+
 ## Scenariul și ce spunem
 | Moment | Ce facem | Ce spunem |
 |---|---|---|
