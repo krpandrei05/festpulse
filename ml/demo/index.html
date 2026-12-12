@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FestPulse Control (demo)</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --panel-2: #18202b; --line: #243042;
+    --text: #e6edf3; --muted: #8b98a5;
+    --critical: #ff4d4f; --attention: #ffb020; --info: #4aa3ff; --ok: #3ccf8e;
+    --person: #c9d4df;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  header .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  header .spacer { flex: 1; }
+  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--line); color: var(--muted); }
+  .pill.on { color: var(--ok); border-color: var(--ok); }
+  .pill.off { color: var(--critical); border-color: var(--critical); }
+  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; min-height: 36px; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 700; }
+  button.ok { background: #14352a; border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  #banner { display: none; align-items: center; gap: 16px; padding: 12px 16px; background: var(--critical);
+    color: #fff; font-weight: 700; font-size: 16px; }
+  #banner.attention { background: var(--attention); color: #1a1200; }
+  #banner.show { display: flex; animation: pulse 1s ease-in-out infinite alternate; }
+  #banner .spacer { flex: 1; }
+  #banner button { background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.5); color: inherit; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.25); } }
+  main { display: grid; grid-template-columns: 1fr 380px; gap: 12px; padding: 12px; height: calc(100% - 57px); }
+  body.has-banner main { height: calc(100% - 57px - 50px); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #mapwrap { position: relative; min-height: 0; }
+  #map { width: 100%; height: 100%; display: block; border-radius: 12px; }
+  #legend { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 12px;
+    display: flex; gap: 14px; background: rgba(11,15,20,.7); padding: 4px 8px; border-radius: 6px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  aside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .card { padding: 12px 14px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--info); width: 0; }
+  #mosh { font-size: 20px; font-weight: 700; }
+  #mosh.normal { color: var(--ok); } #mosh.incident { color: var(--critical); } #mosh.none { color: var(--muted); }
+  #incidents { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; }
+  .inc { background: var(--panel-2); border: 1px solid var(--line); border-left: 6px solid var(--info);
+    border-radius: 10px; padding: 10px 12px; }
+  .inc.critical { border-left-color: var(--critical); } .inc.attention { border-left-color: var(--attention); }
+  .inc.closed { opacity: .5; }
+  .inc .title { font-weight: 700; font-size: 15px; }
+  .inc .sub { color: var(--muted); font-size: 12px; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+  .inc .actions { display: flex; gap: 8px; }
+  .state { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .empty { color: var(--muted); padding: 8px 2px; }
+  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1px solid var(--line);
+    padding: 10px 14px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FESTPULSE CONTROL</h1>
+  <span class="meta" id="where">–</span>
+  <span class="meta" id="clock">t = –</span>
+  <span class="spacer"></span>
+  <button id="sound" title="Browsers play sound only after a click">Enable sound</button>
+  <span class="pill off" id="conn">offline</span>
+</header>
+<div id="banner"><span id="bannertext"></span><span class="spacer"></span>
+  <button id="bannerack">Acknowledge</button></div>
+<main>
+  <section class="panel" id="mapwrap">
+    <canvas id="map"></canvas>
+    <div id="legend">
+      <span><span class="dot" style="background:var(--person)"></span>person</span>
+      <span><span class="dot" style="background:var(--critical)"></span>person down</span>
+      <span><span class="dot" style="background:var(--ok)"></span>moshpit</span>
+      <span id="scale"></span>
+    </div>
+  </section>
+  <aside>
+    <div class="panel card">
+      <h2>Stage</h2>
+      <div class="row"><span class="big" id="drop">–</span><span class="pill" id="readiness">–</span></div>
+      <div class="row" style="color:var(--muted)"><span id="phase">–</span><span id="bpm"></span></div>
+      <div class="bar"><div id="energy"></div></div>
+    </div>
+    <div class="panel card">
+      <h2>Moshpit</h2>
+      <div id="mosh" class="none">none in view</div>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="card" style="padding-bottom:0"><h2>Incidents</h2></div>
+      <div id="incidents"><div class="empty">No incidents.</div></div>
+    </div>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const TYPE = { fallen_person: "Fallen person", fight: "Fight", critical_density: "Critical density",
+               intrusion: "Intrusion", smoke_fire: "Smoke or fire" };
+const CLOSED = ["resolved", "handed_over", "dismissed"];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let ws, state = null, bounds = null, audio = null, seenAlerts = new Set(), bannerFor = null;
+
+// --- connection ---------------------------------------------------------------------------
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => setConn(true);
+  ws.onclose = () => { setConn(false); setTimeout(connect, 1000); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "state") { state = m; render(); }
+    else if (m.type === "result") toast(m.error ? `Rejected: ${m.error}` : `${m.request.cmd} sent`);
+  };
+}
+function setConn(on) { const c = document.getElementById("conn");
+  c.textContent = on ? "live" : "offline"; c.className = "pill " + (on ? "on" : "off"); }
+function send(cmd, id) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ cmd, incident_id: id })); }
+function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2500); }
+
+// --- sound --------------------------------------------------------------------------------
+document.getElementById("sound").onclick = e => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume(); e.target.textContent = "Sound on"; e.target.disabled = true; beep(1);
+};
+function beep(times = 3) {
+  if (!audio) return;
+  for (let i = 0; i < times; i++) {
+    const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * 0.35;
+    o.frequency.value = 880; o.type = "square"; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25); o.start(t0); o.stop(t0 + 0.3);
+  }
+}
+
+// --- banner -------------------------------------------------------------------------------
+document.getElementById("bannerack").onclick = () => { bannerFor = null; showBanner(null); };
+function showBanner(alert) {
+  const b = document.getElementById("banner");
+  if (!alert) { b.className = ""; document.body.classList.remove("has-banner"); return; }
+  document.getElementById("bannertext").textContent =
+    `${alert.level.toUpperCase()} – ${alert.title}  (t = ${alert.t.toFixed(0)} s)`;
+  b.className = "show " + (alert.level === "critical" ? "" : "attention");
+  document.body.classList.add("has-banner");
+}
+
+// --- render -------------------------------------------------------------------------------
+function fmt(s) { return s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+function render() {
+  const s = state;
+  document.getElementById("where").textContent = `${s.zone} · ${s.episode}`;
+  document.getElementById("clock").textContent = `t = ${s.t == null ? "–" : s.t.toFixed(1) + " s"}`;
+  for (const a of s.alerts) if (!seenAlerts.has(a.id)) {
+    seenAlerts.add(a.id);
+    if (a.role === "control" && (a.kind === "new" || a.kind === "reminder")) { bannerFor = a; beep(); }
+  }
+  const open = bannerFor && s.incidents.find(i => i.id === bannerFor.incident_id && i.state === "detected");
+  showBanner(open ? bannerFor : null);
+  renderStage(s.stage); renderMosh(s.moshpits); renderIncidents(s.incidents); drawMap(s);
+}
+function renderStage(st) {
+  const drop = document.getElementById("drop"), r = document.getElementById("readiness");
+  if (!st) { drop.textContent = "no cues"; return; }
+  const inDrop = st.phase === "drop" && st.since_drop_s != null;
+  drop.textContent = inDrop ? `DROP +${Math.floor(st.since_drop_s)} s`
+                     : st.time_to_drop_s != null ? `Drop in ${Math.ceil(st.time_to_drop_s)} s` : "No drop ahead";
+  r.textContent = st.readiness;
+  r.style.color = r.style.borderColor = st.readiness === "maximum" ? css("--critical")
+                 : st.readiness === "elevated" ? css("--attention") : css("--muted");
+  document.getElementById("phase").textContent = st.phase.replace("_", "-") +
+    (inDrop && st.time_to_drop_s != null ? ` · next drop in ${Math.ceil(st.time_to_drop_s)} s` : "");
+  document.getElementById("bpm").textContent = st.bpm ? `${Math.round(st.bpm)} BPM` : "";
+  document.getElementById("energy").style.width = `${Math.round(100 * st.energy)}%`;
+}
+function renderMosh(ms) {
+  const el = document.getElementById("mosh");
+  if (!ms.length) { el.className = "none"; el.textContent = "none in view"; return; }
+  const worst = ms.find(m => m.state === "incident") || ms[0];
+  el.className = worst.state;
+  el.textContent = worst.state === "incident" ? "INCIDENT in the pit" : `Normal pit (${Math.round(100 * worst.conf)}%)`;
+}
+function renderIncidents(list) {
+  const box = document.getElementById("incidents");
+  if (!list.length) { box.innerHTML = '<div class="empty">No incidents.</div>'; return; }
+  const order = i => (CLOSED.includes(i.state) ? 10 : 0) + ({ critical: 0, attention: 1, info: 2 }[i.level] ?? 3);
+  const sorted = [...list].sort((a, b) => order(a) - order(b) || (b.t_first ?? 0) - (a.t_first ?? 0));
+  const key = JSON.stringify(sorted.map(i => [i.id, i.state, i.level]));
+  if (box.dataset.key === key) return;                   // keep buttons stable between pushes
+  box.dataset.key = key; box.innerHTML = "";
+  for (const i of sorted) {
+    const d = document.createElement("div");
+    d.className = `inc ${i.level} ${CLOSED.includes(i.state) ? "closed" : ""}`;
+    d.innerHTML = `<div class="row"><span class="title">${TYPE[i.type] || i.type}</span>
+      <span class="state" style="color:${css("--" + i.level) || css("--muted")}">${i.level} · ${i.state}</span></div>
+      <div class="sub">${i.id} · since t=${i.t_first ?? "–"} s · (${i.x.toFixed(1)}, ${i.y.toFixed(1)}) ±${i.sigma.toFixed(1)} m · ${i.sources.join(", ")} · ${i.raised_by.replace("_", " ")}</div>
+      <div class="actions"></div>`;
+    const act = d.querySelector(".actions");
+    const btn = (label, cls, cmd) => { const b = document.createElement("button"); b.textContent = label;
+      if (cls) b.className = cls; b.onclick = () => send(cmd, i.id); act.appendChild(b); };
+    if (i.state === "detected") { btn("Confirm", "primary", "confirm"); btn("Dismiss", "", "dismiss"); }
+    else if (!CLOSED.includes(i.state)) btn("Resolve", "ok", "resolve");
+    box.appendChild(d);
+  }
+}
+
+// --- map ----------------------------------------------------------------------------------
+function grow(x, y, pad = 3) {
+  if (!bounds) bounds = { x0: x - pad, x1: x + pad, y0: y - pad, y1: y + pad };
+  bounds.x0 = Math.min(bounds.x0, x - pad); bounds.x1 = Math.max(bounds.x1, x + pad);
+  bounds.y0 = Math.min(bounds.y0, y - pad); bounds.y1 = Math.max(bounds.y1, y + pad);
+}
+function drawMap(s) {
+  const c = document.getElementById("map"), dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  s.people.forEach(p => grow(p.x, p.y)); s.incidents.forEach(i => grow(i.x, i.y));
+  s.moshpits.forEach(m => grow(m.x, m.y, m.r + 2));
+  if (!bounds) return;
+  const k = Math.min(W / (bounds.x1 - bounds.x0), H / (bounds.y1 - bounds.y0));
+  const ox = (W - k * (bounds.x1 - bounds.x0)) / 2, oy = (H - k * (bounds.y1 - bounds.y0)) / 2;
+  const X = x => ox + k * (x - bounds.x0), Y = y => H - oy - k * (y - bounds.y0);   // north up
+  g.strokeStyle = css("--line"); g.lineWidth = 1;                                     // 5 m grid
+  for (let x = Math.ceil(bounds.x0 / 5) * 5; x <= bounds.x1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
+  for (let y = Math.ceil(bounds.y0 / 5) * 5; y <= bounds.y1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
+  document.getElementById("scale").textContent = "grid 5 m · north up";
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 200);
+  for (const m of s.moshpits) {
+    const col = m.state === "incident" ? css("--critical") : css("--ok");
+    g.beginPath(); g.arc(X(m.x), Y(m.y), k * m.r, 0, 2 * Math.PI);
+    g.fillStyle = col + (m.state === "incident" ? "33" : "1f"); g.fill();
+    g.strokeStyle = col; g.lineWidth = m.state === "incident" ? 2 + 2 * pulse : 2; g.stroke();
+  }
+  for (const p of s.people) {
+    g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 6 : 4, 0, 2 * Math.PI);
+    g.fillStyle = p.down ? css("--critical") : css("--person"); g.fill();
+  }
+  for (const i of s.incidents) {
+    if (CLOSED.includes(i.state)) continue;
+    const col = css("--" + i.level) || css("--info"), r = Math.max(14, k * Math.max(i.sigma, 1.5));
+    g.beginPath(); g.arc(X(i.x), Y(i.y), r + (i.state === "detected" ? 6 * pulse : 0), 0, 2 * Math.PI);
+    g.strokeStyle = col; g.lineWidth = 3; g.stroke();
+    g.fillStyle = col; g.font = "600 13px system-ui, sans-serif";
+    g.fillText(`${TYPE[i.type] || i.type} · ${i.state}`, X(i.x) + r + 6, Y(i.y) + 4);
+  }
+}
+window.addEventListener("resize", () => state && drawMap(state));
+setInterval(() => state && drawMap(state), 100);        // pulse animation between pushes
+connect();
+</script>
+</body>
+</html>
