@@ -25,6 +25,7 @@ import itertools
 import json
 import statistics
 import sys
+import threading
 import time
 from collections import Counter, deque
 from dataclasses import dataclass
@@ -42,12 +43,14 @@ from fp_central.config import Site, Zone, load_procedures, load_teams     # noqa
 from fp_central.flow import IncidentFlow                                  # noqa: E402
 from fp_central.host import AnalyzerHost, load_analyzers                  # noqa: E402
 from fp_contracts.dataset import Episode, LabelLine                       # noqa: E402
-from fp_contracts.ml import Box, FrameObs, SensorWindow                   # noqa: E402
+from fp_contracts.messages import Command                                 # noqa: E402
+from fp_contracts.ml import Box, FrameObs, SensorWindow, StageContext     # noqa: E402
 
 from festpulse_ml.data.synth import SynthDataset                          # noqa: E402
 from festpulse_ml.data.synth_windows import EPOCH0                        # noqa: E402
 from festpulse_ml.perception.bridge import Perception, Tracker, episode_camera  # noqa: E402
 from festpulse_ml.perception.posture import PostureRule                   # noqa: E402
+from festpulse_ml.registry import load as load_analyzer                   # noqa: E402
 
 DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1"
 DEFAULT_WEIGHTS = REPO / "ml" / "models" / "fp-person-det" / "0.1.0" / "weights.pt"
@@ -136,12 +139,25 @@ def image_detector(weights: Path, imgsz: int) -> Callable:
 
 
 class Pipeline:
-    """Perception per sensor, then central's host and flow, driven by data time."""
+    """Perception per sensor, then central's host and flow, driven by data time.
+
+    activities: analyzers whose ActivityOut (moshpit state) is kept for the screen; central's
+    host drops activities, so this is a stopgap until Andrei decides where they go.
+    stage: t (episode seconds) -> StageContext, given to the analyzers (stagectx stand-in).
+    Thread-safe: feed, command and snapshot may come from different threads.
+    """
 
     def __init__(self, episode: Episode, detectors: dict[str, Callable], analyzers: str,
                  audit: Path | None = None, posture: PostureRule | None = None,
-                 echo: Callable[[str], None] = print):
-        self.episode, self.echo = episode, echo
+                 echo: Callable[[str], None] = print, activities: str = "",
+                 stage: Callable[[float], StageContext | None] | None = None):
+        self.episode, self.echo, self.stage = episode, echo, stage
+        self.lock = threading.RLock()
+        self.activity_analyzers = [load_analyzer(r) for r in activities.split(",") if r.strip()]
+        self.activities: dict[str, list] = {}
+        self.latest: dict[str, FrameObs] = {}
+        self.now: float | None = None
+        self._requests = itertools.count(1)
         self.cams = {c.sensor_id: c for c in episode.cameras}
         counter = itertools.count(1)
         new_id = lambda prefix: f"{prefix}-{next(counter)}"            # noqa: E731
@@ -162,6 +178,10 @@ class Pipeline:
         self.perception_ms: list[float] = []
 
     def feed(self, step: Step) -> None:
+        with self.lock:
+            self._feed(step)
+
+    def _feed(self, step: Step) -> None:
         ts = EPOCH0 + step.line.t
         while self.next_tick is not None and ts > self.next_tick:   # catch up on 2 Hz ticks
             self._tick(self.next_tick)
@@ -170,6 +190,7 @@ class Pipeline:
         cam = episode_camera(self.cams[step.sensor_id], step.line.pose)
         obs = self.perception[step.sensor_id].observe(step, ts, step.line.frame_idx, cam)
         self.perception_ms.append((time.perf_counter() - start) * 1000)
+        self.latest[step.sensor_id] = obs
         q = self.frames[step.sensor_id]
         q.append(obs)
         while q and ts - q[0].ts > KEEP_S:
@@ -178,8 +199,9 @@ class Pipeline:
             self.next_tick = ts
 
     def finish(self) -> None:
-        if self.next_tick is not None:
-            self._tick(self.next_tick)
+        with self.lock:
+            if self.next_tick is not None:
+                self._tick(self.next_tick)
 
     def _windows(self, now: float) -> list[SensorWindow]:
         out = []
@@ -193,10 +215,63 @@ class Pipeline:
 
     def _tick(self, now: float) -> None:
         now_ms = round(now * 1000)
-        for c in self.host.run(now_ms, windows=self._windows(now)):
+        self.now = now
+        ctx = self.stage(now - EPOCH0) if self.stage else None
+        stages = {self.episode.zone: ctx} if ctx else None
+        windows = self._windows(now)
+        for a in self.activity_analyzers:
+            for w in windows:
+                seen = [f for f in w.frames if w.frames[-1].ts - f.ts <= a.window_s]
+                self.activities[w.sensor_id] = list(a.analyze(
+                    SensorWindow(w.sensor_id, w.zone_id, w.modality, w.camera_height_m,
+                                 w.image_size, seen), ctx).activities)
+        for c in self.host.run(now_ms, windows=windows, stages=stages):
             self.candidates[(c.analyzer, c.type)] += 1
             self._show(self.flow.candidate(c, now_ms), now)
         self._show(self.flow.tick(now_ms), now)
+
+    def command(self, cmd: str, incident_id: str, user: str = "operator", **args) -> str | None:
+        """An operator's command to central (role control); returns the rejection, if any."""
+        with self.lock:
+            if self.now is None:
+                return "no data yet"
+            now_ms = round(self.now * 1000)
+            c = Command(v=1, ts=now_ms, request_id=f"req-{next(self._requests)}",
+                        client_id="control-demo", incident_id=incident_id, cmd=cmd, args=args,
+                        actor={"role": "control", "user": user})
+            out = self.flow.command(c, now_ms)
+            self._show(out, self.now)
+            return out.errors[0][1].error if out.errors else None
+
+    def snapshot(self) -> dict:
+        """What the control screen shows, as plain JSON."""
+        with self.lock:
+            t = None if self.now is None else round(self.now - EPOCH0, 2)
+            people = [{"sensor": s, "id": tr.track_id, "x": tr.ground[0], "y": tr.ground[1],
+                       "down": tr.box.cls == "person_down", "sigma": tr.sigma_m}
+                      for s, obs in self.latest.items() for tr in obs.tracks if tr.ground]
+            cams = []
+            for s, obs in self.latest.items():
+                cam = self.cams[s]
+                cams.append({"sensor": s, "kind": cam.kind})
+            incidents = [{"id": i.incident_id, "type": _v(i.type), "level": i.level, "state": i.state,
+                          "raised_by": i.raised_by, "x": i.location.ground[0], "y": i.location.ground[1],
+                          "sigma": i.location.sigma_m, "sources": [x.sensor_id for x in i.sources],
+                          "t_first": round(i.timeline[0].ts / 1000 - EPOCH0, 1) if i.timeline else None}
+                         for i in self.incidents.values()]
+            alerts = [{"id": a.alert_id, "incident_id": a.incident_id, "role": a.role, "level": a.level,
+                       "title": a.title, "kind": a.kind, "t": round(a.ts / 1000 - EPOCH0, 1)}
+                      for a in self.alerts[-20:]]
+            moshpits = [{"sensor": s, "state": a.state, "conf": a.conf, "x": a.center[0],
+                         "y": a.center[1], "r": a.radius_m}
+                        for s, acts in self.activities.items() for a in acts if a.kind == "moshpit"]
+            ctx = self.stage(t) if (self.stage and t is not None) else None
+            stage = None if ctx is None else {
+                "phase": ctx.phase, "readiness": ctx.readiness, "time_to_drop_s": ctx.time_to_drop_s,
+                "since_drop_s": ctx.since_drop_s, "energy": ctx.energy, "bpm": ctx.bpm}
+            return {"t": t, "zone": self.episode.zone, "episode": self.episode.episode_id,
+                    "people": people, "cameras": cams, "incidents": incidents, "alerts": alerts,
+                    "moshpits": moshpits, "stage": stage}
 
     def _show(self, out, now: float) -> None:
         t = now - EPOCH0

@@ -26,7 +26,8 @@ Last updated 12 Dec 2026 (Phase 4, track S). Read with `docs/plan.md` (current p
 4. **Moshpit activities.** `AnalyzerHost.run` keeps only `candidates`; `cyclic-motion@1`'s `ActivityOut` (normal / incident moshpit) is dropped. Where should activities go (topic, field), and should a moshpit in state `incident` become a candidate?
 5. **Site and zones.** No `config/site.yaml` yet (#3); the runner builds a one-zone site from `episode.zone`, and every track goes to that zone (no footprint split).
 6. **Fall scenario (#8).** The body must fall across the fixed camera's view (box-shape rule), stay down at least 5 s (lying-persistence) and be in an image frame often enough: `image_every` 2 (5 fps at 10 fps labels) rather than the default 5 for the demo cameras.
-7. **Commands.** Should the demo runner confirm incidents on its own (as Control would) so field alerts appear, or is that the Control app's job only?
+7. **Commands.** Answered by S: the operator confirms, the runner never does (`ml/demo/` sends control commands).
+8. **Control screen location.** `ml/demo/` (server + page, `ml/demo/README.md`) is a stopgap Control screen; S asked to move it to `apps/control/`. Until Andrei agrees it stays in `ml/demo/`.
 
 ## Notes on #6 [S6] audio cues (closed)
 
