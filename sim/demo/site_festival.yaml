@@ -1,0 +1,28 @@
+# The control screen's site for the Unity scene (FestivalSite), in the format of
+# ml/demo/site_demo.yaml; give it to the demo server with --site. Site frame (architecture §4):
+# metres, x east, y north, the Unity world's x and z. Geometry follows config/site.yaml.
+zone: main-golden
+stage: [[169.8, 231.6], [232.6, 211.2], [241.3, 237.9], [178.5, 258.3]]   # main stage footprint
+barrier: [[168.0, 264.8], [206.0, 252.5], [215.6, 282.0], [218.2, 285.3], [222.1, 285.6],
+          [225.0, 283.1], [225.1, 278.9], [215.6, 249.4], [253.6, 237.0]]   # front-barrier-main
+exits:
+  - {id: exit-west, name: West exit, at: [180.7, 303.9]}
+  - {id: exit-east, name: East exit, at: [266.3, 276.0]}
+# Medics 1 is the ambulance. In Unity it drives from the main gate (sim/: BuildSite.AmbulanceRoute);
+# here it stands where that road reaches the stage area, so the map is not stretched over 300 m.
+teams:
+  medic-1: {at: [284.5, 309.0], label: Ambulance (main gate)}
+  security-1: {at: [262.0, 262.0], label: Security S1}
+  steward-1: {at: [183.0, 296.0], label: Steward W1}
+  fire-1: {at: [247.0, 300.0], label: Fire F1}
+responders:
+  fallen_person: [medic]
+  fight: [security]
+  critical_density: [steward, security]
+  intrusion: [security]
+  smoke_fire: [fire]
+# The screen's ETA is the straight line from the base at walk_mps. For the fall (62 m) this
+# matches the ambulance's whole drive from the gate, about 35 s from dispatch.
+walk_mps: 1.8
+crowd_slowdown: 0.0
+clock_start: "23:30:00"

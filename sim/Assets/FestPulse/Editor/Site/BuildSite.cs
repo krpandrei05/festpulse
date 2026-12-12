@@ -84,6 +84,7 @@ namespace FestPulse.Sim.EditorTools
             var crowd = Crowd(mainStage);
             Drones(mainStage, sensors);
             LiveDemo(crowd, mainStage, sensors);
+            Medics(crowd, mainStage);
             Overview(mainStage);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
@@ -714,6 +715,57 @@ namespace FestPulse.Sim.EditorTools
             }).ToList();
             if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.FallClip) == null)
                 Debug.LogError($"[BuildSite] {MixamoImport.FallClip} is missing: the fall will not play");
+        }
+
+        // Main stage frame: from the main gate, along the cross aisle between the Golden Circle and
+        // the barrier behind it, to a few metres from the fall spot.
+        static readonly Vector2[] AmbulanceRoute =
+        {
+            new Vector2(-110, 327), new Vector2(0, 170), new Vector2(52, 100),
+            new Vector2(52, 63), new Vector2(44, 62.2f), new Vector2(13, 62.2f),
+        };
+
+        /// <summary>The ambulance waiting at the main gate (Ambulance drives it after the fall).</summary>
+        static void Medics(CrowdSpawner crowd, Transform stage)
+        {
+            var ambulance = new GameObject("Ambulance").AddComponent<Ambulance>();
+            ambulance.Crowd = crowd;
+            ambulance.Route = AmbulanceRoute.Select(p => stage.TransformPoint(p.x, 0, p.y)).ToArray();
+            var (position, heading) = ambulance.At(float.MaxValue);
+            ambulance.transform.SetPositionAndRotation(position, heading);
+
+            var b = new MeshBatch();
+            var headlight = SiteMaterials.Screen("Headlight", new Color(1f, 0.95f, 0.8f));
+            b.Box(_white, new Vector3(0, 1.65f, -0.7f), new Vector3(2.3f, 2.1f, 3.6f));   // box body
+            b.Box(_white, new Vector3(0, 1.3f, 1.85f), new Vector3(2.2f, 1.4f, 1.5f));    // cab
+            b.Box(_dark, new Vector3(0, 1.75f, 2.62f), new Vector3(2.0f, 0.55f, 0.05f));  // windscreen
+            foreach (var x in new[] { -1.16f, 1.16f })
+            {
+                b.Box(_red, new Vector3(x, 1.25f, -0.7f), new Vector3(0.03f, 0.3f, 3.6f));
+                b.Box(_red, new Vector3(x, 2.1f, -0.7f), new Vector3(0.04f, 0.8f, 0.25f));
+                b.Box(_red, new Vector3(x, 2.1f, -0.7f), new Vector3(0.04f, 0.25f, 0.8f));
+                foreach (var z in new[] { -1.7f, 1.7f }) b.Box(_dark, new Vector3(x * 0.94f, 0.42f, z), new Vector3(0.35f, 0.84f, 0.84f));
+            }
+            b.Box(_red, new Vector3(0, 2.72f, -0.7f), new Vector3(0.3f, 0.02f, 1.1f));     // roof cross
+            b.Box(_red, new Vector3(0, 2.72f, -0.7f), new Vector3(1.1f, 0.02f, 0.3f));
+            foreach (var x in new[] { -0.8f, 0.8f })
+            {
+                b.Box(headlight, new Vector3(x, 0.95f, 2.63f), new Vector3(0.35f, 0.22f, 0.05f));
+                b.Box(_red, new Vector3(x, 0.95f, -2.52f), new Vector3(0.3f, 0.3f, 0.05f));
+            }
+            Movable(b.Emit(ambulance.transform, "Body", false));
+
+            var blue = SiteMaterials.Screen("AmbulanceBlue", new Color(0.1f, 0.35f, 1f));
+            Renderer[] Bar(string name, float x)
+            {
+                b.Box(blue, new Vector3(x, 2.18f, 1.6f), new Vector3(0.7f, 0.3f, 0.35f));    // over the cab
+                b.Box(blue, new Vector3(x, 2.82f, -2.35f), new Vector3(0.5f, 0.22f, 0.25f)); // at the back
+                var root = b.Emit(ambulance.transform, name, false);
+                Movable(root);
+                return root.GetComponentsInChildren<Renderer>();
+            }
+            ambulance.LightsLeft = Bar("LightsLeft", -0.6f);
+            ambulance.LightsRight = Bar("LightsRight", 0.6f);
         }
 
         static void Overview(Transform stage)
