@@ -30,3 +30,28 @@ Measured numbers only. Each entry says what was run, on what, and with which cod
 - **Numbers to beat at G2:** AP50 0.168 at 640 and 0.385 at 1280 on VisDrone val, person only.
 
 **Still to do for G0:** VisDrone test-dev; DroneCrowd counting error.
+
+---
+
+## S6 – Stage cues: `audio-energy-onsets@1` vs. hand-checked drops (12 Dec 2026)
+
+**What:** the cue rule run on one CC-BY track, compared with drops placed by ear (S). Only drops were checked by hand; build-ups and breakdowns are not scored.
+
+**Track:** "Techno Festival Vol. 2" by Sascha Ende, CC BY 4.0, 204.7 s, sha256 in `config/cues/tracks.yaml`.
+
+**Code:** commit `f1e42c0`.
+
+```bash
+ml/.venv/bin/python ml/scripts/cues.py rule ~/Music/festpulse/techno_festival.mp3 --track-id techno-festival --out-dir config/cues
+ml/.venv/bin/python ml/scripts/cues.py gap config/cues --tol 2.0
+```
+
+| Track | Type | Hand | Rule | Hits (±2 s) | Missed | Extra | Mean abs. error (s) | BPM |
+|:---|:---|---:|---:|---:|---:|---:|---:|---:|
+| techno-festival | drop | 4 | 4 | 3 | 1 | 1 | 0.003 | 131.3 |
+
+**Reading**
+- The three drops with a bass entry (0:31, 1:22.6, 2:21.4) are found. The hand times of these three were set to the measured bass entry, so the 0.003 s error says the rule lands on the bass entry, not that it matches an ear to the millisecond. By ear they were noted at ~0:31, ~1:24 and ~2:20.
+- Missed: ~3:04, an effect heard as a drop with no bass entry. An energy and bass rule cannot see it.
+- Extra: 0:52.9, a return after a short pause, not a drop.
+- One track is not enough to tune on; the rule is unchanged except for the two fixes in the commit. Two more tracks are still to come (S6).
