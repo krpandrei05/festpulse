@@ -9,56 +9,65 @@
     --bg: #0b0f14; --panel: #121821; --panel-2: #18202b; --line: #243042;
     --text: #e6edf3; --muted: #8b98a5;
     --critical: #ff4d4f; --attention: #ffb020; --info: #4aa3ff; --ok: #3ccf8e;
-    --person: #c9d4df;
+    --person: #c9d4df; --stage: #6b4fd8; --team: #4aa3ff;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; height: 56px;
     border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
-  header .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .06em; }
+  header .meta { color: var(--muted); }
+  #clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   header .spacer { flex: 1; }
-  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    border: 1px solid var(--line); color: var(--muted); }
+  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    border: 1px solid var(--line); color: var(--muted); letter-spacing: .04em; }
   .pill.on { color: var(--ok); border-color: var(--ok); }
   .pill.off { color: var(--critical); border-color: var(--critical); }
+  #sim { display: none; background: var(--attention); color: #1a1200; border-color: var(--attention); }
   button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
     border-radius: 8px; padding: 8px 14px; cursor: pointer; min-height: 36px; }
   button:hover { border-color: var(--muted); }
   button.primary { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 700; }
   button.ok { background: #14352a; border-color: var(--ok); color: var(--ok); font-weight: 600; }
-  #banner { display: none; align-items: center; gap: 16px; padding: 12px 16px; background: var(--critical);
-    color: #fff; font-weight: 700; font-size: 16px; }
-  #banner.attention { background: var(--attention); color: #1a1200; }
-  #banner.show { display: flex; animation: pulse 1s ease-in-out infinite alternate; }
+  #banner { display: none; align-items: center; gap: 16px; padding: 10px 16px; height: 50px;
+    background: var(--critical); color: #fff; font-weight: 700; font-size: 16px; }
+  #banner.show { display: flex; animation: flash 1s ease-in-out infinite alternate; }
   #banner .spacer { flex: 1; }
   #banner button { background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.5); color: inherit; }
-  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.25); } }
-  main { display: grid; grid-template-columns: 1fr 380px; gap: 12px; padding: 12px; height: calc(100% - 57px); }
-  body.has-banner main { height: calc(100% - 57px - 50px); }
+  @keyframes flash { from { filter: brightness(1); } to { filter: brightness(1.25); } }
+  main { display: grid; grid-template-columns: 1fr 400px; gap: 12px; padding: 12px; height: calc(100% - 56px); }
+  body.has-banner main { height: calc(100% - 56px - 50px); }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   #mapwrap { position: relative; min-height: 0; }
   #map { width: 100%; height: 100%; display: block; border-radius: 12px; }
   #legend { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 12px;
-    display: flex; gap: 14px; background: rgba(11,15,20,.7); padding: 4px 8px; border-radius: 6px; }
+    display: flex; gap: 14px; flex-wrap: wrap; background: rgba(11,15,20,.78); padding: 5px 9px; border-radius: 6px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
-  aside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  .card { padding: 12px 14px; }
-  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
-  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .card { padding: 10px 14px; }
+  .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 6px; }
+  .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar { height: 5px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 6px; }
   .bar > div { height: 100%; background: var(--info); width: 0; }
-  #mosh { font-size: 20px; font-weight: 700; }
+  #risk { margin-top: 6px; font-weight: 700; }
+  #mosh { font-size: 18px; font-weight: 700; }
   #mosh.normal { color: var(--ok); } #mosh.incident { color: var(--critical); } #mosh.none { color: var(--muted); }
-  #incidents { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; }
-  .inc { background: var(--panel-2); border: 1px solid var(--line); border-left: 6px solid var(--info);
-    border-radius: 10px; padding: 10px 12px; }
-  .inc.critical { border-left-color: var(--critical); } .inc.attention { border-left-color: var(--attention); }
-  .inc.closed { opacity: .5; }
+  #camwrap.synthetic { aspect-ratio: auto; height: 44px; }
+  #camwrap { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); border-radius: 8px; overflow: hidden; }
+  #cam { width: 100%; height: 100%; display: block; }
+  #camnote { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 13px; text-align: center; padding: 12px; }
+  #incidents { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; min-height: 0; }
+  .inc { background: var(--panel-2); border: 2px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  .inc.detected { border-color: var(--attention); animation: pulse 1s ease-in-out infinite alternate; }
+  .inc.active { border-color: var(--critical); background: #3a1416; }
+  .inc.closed { opacity: .45; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(255,176,32,.0); } to { box-shadow: 0 0 0 4px rgba(255,176,32,.35); } }
   .inc .title { font-weight: 700; font-size: 15px; }
-  .inc .sub { color: var(--muted); font-size: 12px; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+  .inc .sub { color: var(--muted); font-size: 12px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+  .inc .team { font-weight: 600; margin-bottom: 8px; color: var(--team); }
   .inc .actions { display: flex; gap: 8px; }
   .state { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
   .empty { color: var(--muted); padding: 8px 2px; }
@@ -69,9 +78,11 @@
 <body>
 <header>
   <h1>FESTPULSE CONTROL</h1>
+  <span id="clock">--:--:--</span>
+  <span class="pill" id="sim">SIMULATION</span>
   <span class="meta" id="where">–</span>
-  <span class="meta" id="clock">t = –</span>
   <span class="spacer"></span>
+  <span class="meta" id="perf"></span>
   <button id="sound" title="Browsers play sound only after a click">Enable sound</button>
   <span class="pill off" id="conn">offline</span>
 </header>
@@ -83,24 +94,32 @@
     <div id="legend">
       <span><span class="dot" style="background:var(--person)"></span>person</span>
       <span><span class="dot" style="background:var(--critical)"></span>person down</span>
-      <span><span class="dot" style="background:var(--ok)"></span>moshpit</span>
-      <span><span class="dot" style="background:var(--attention);border-radius:2px"></span>density ≥ 2/m²</span>
-      <span id="scale"></span>
+      <span><span class="dot" style="background:transparent;border:2px solid var(--attention)"></span>detected</span>
+      <span><span class="dot" style="background:var(--critical)"></span>confirmed</span>
+      <span><span class="dot" style="background:var(--team);border-radius:2px"></span>team</span>
+      <span><span class="dot" style="background:var(--ok);border-radius:2px"></span>exit</span>
+      <span><span class="dot" style="background:var(--attention);opacity:.5;border-radius:2px"></span>density ≥ 2/m²</span>
+      <span>grid 5 m · north up</span>
     </div>
   </section>
   <aside>
     <div class="panel card">
       <h2>Stage</h2>
-      <div class="row"><span class="big" id="drop">–</span><span class="pill" id="readiness">–</span></div>
-      <div class="row" style="color:var(--muted)"><span id="phase">–</span><span id="bpm"></span></div>
+      <div class="row"><span class="big" id="drop">–</span><span class="meta" id="bpm"></span></div>
+      <div class="meta" id="phase">–</div>
       <div class="bar"><div id="energy"></div></div>
+      <div id="risk">–</div>
+    </div>
+    <div class="panel card">
+      <h2 id="camtitle">Camera</h2>
+      <div id="camwrap"><canvas id="cam"></canvas><div id="camnote">synthetic scenario</div></div>
     </div>
     <div class="panel card">
       <h2>Moshpit</h2>
       <div id="mosh" class="none">none in view</div>
     </div>
     <div class="panel" style="display:flex;flex-direction:column;flex:1;min-height:0">
-      <div class="card" style="padding-bottom:0"><h2>Incidents</h2></div>
+      <div class="card" style="padding-bottom:6px"><h2>Incidents</h2></div>
       <div id="incidents"><div class="empty">No incidents.</div></div>
     </div>
   </aside>
@@ -112,7 +131,9 @@ const TYPE = { fallen_person: "Fallen person", fight: "Fight", critical_density:
                intrusion: "Intrusion", smoke_fire: "Smoke or fire" };
 const CLOSED = ["resolved", "handed_over", "dismissed"];
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtEta = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s`;
 let ws, state = null, bounds = null, audio = null, seenAlerts = new Set(), bannerFor = null;
+let camImg = new Image(), camFrame = null;
 
 // --- connection ---------------------------------------------------------------------------
 function connect() {
@@ -148,42 +169,44 @@ function beep(times = 3) {
 
 // --- banner -------------------------------------------------------------------------------
 document.getElementById("bannerack").onclick = () => { bannerFor = null; showBanner(null); };
-function showBanner(alert) {
+function showBanner(alert, inc) {
   const b = document.getElementById("banner");
   if (!alert) { b.className = ""; document.body.classList.remove("has-banner"); return; }
-  document.getElementById("bannertext").textContent =
-    `${alert.level.toUpperCase()} – ${alert.title}  (t = ${alert.t.toFixed(0)} s)`;
-  b.className = "show " + (alert.level === "critical" ? "" : "attention");
-  document.body.classList.add("has-banner");
+  const team = inc && inc.responder ? ` · nearest: ${inc.responder.name} · ${fmtEta(inc.responder.eta_s)}` : "";
+  document.getElementById("bannertext").textContent = `${alert.level.toUpperCase()} – ${alert.title}${team}`;
+  b.className = "show"; document.body.classList.add("has-banner");
 }
 
 // --- render -------------------------------------------------------------------------------
-function fmt(s) { return s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
 function render() {
   const s = state;
+  document.getElementById("clock").textContent = s.clock || "--:--:--";
+  document.getElementById("sim").style.display = s.simulation ? "inline-block" : "none";
   document.getElementById("where").textContent = `${s.zone} · ${s.episode}`;
-  document.getElementById("clock").textContent = `t = ${s.t == null ? "–" : s.t.toFixed(1) + " s"}`;
+  document.getElementById("perf").textContent = s.perf && s.perf.perception_ms_p50 != null && !s.simulation
+    ? `perception ${s.perf.perception_ms_p50} ms/frame` : "";
   for (const a of s.alerts) if (!seenAlerts.has(a.id)) {
     seenAlerts.add(a.id);
     if (a.role === "control" && (a.kind === "new" || a.kind === "reminder")) { bannerFor = a; beep(); }
   }
   const open = bannerFor && s.incidents.find(i => i.id === bannerFor.incident_id && i.state === "detected");
-  showBanner(open ? bannerFor : null);
-  renderStage(s.stage); renderMosh(s.moshpits); renderIncidents(s.incidents); drawMap(s);
+  showBanner(open ? bannerFor : null, open);
+  renderStage(s.stage, s.moshpit_risk); renderMosh(s.moshpits); renderIncidents(s.incidents);
+  renderCamera(s.cameras || [], s.simulation); drawMap(s);
 }
-function renderStage(st) {
-  const drop = document.getElementById("drop"), r = document.getElementById("readiness");
+function renderStage(st, risk) {
+  const drop = document.getElementById("drop");
   if (!st) { drop.textContent = "no cues"; return; }
   const inDrop = st.phase === "drop" && st.since_drop_s != null;
   drop.textContent = inDrop ? `DROP +${Math.floor(st.since_drop_s)} s`
                      : st.time_to_drop_s != null ? `Drop in ${Math.ceil(st.time_to_drop_s)} s` : "No drop ahead";
-  r.textContent = st.readiness;
-  r.style.color = r.style.borderColor = st.readiness === "maximum" ? css("--critical")
-                 : st.readiness === "elevated" ? css("--attention") : css("--muted");
   document.getElementById("phase").textContent = st.phase.replace("_", "-") +
     (inDrop && st.time_to_drop_s != null ? ` · next drop in ${Math.ceil(st.time_to_drop_s)} s` : "");
   document.getElementById("bpm").textContent = st.bpm ? `${Math.round(st.bpm)} BPM` : "";
   document.getElementById("energy").style.width = `${Math.round(100 * st.energy)}%`;
+  const r = document.getElementById("risk");
+  r.textContent = risk ? `Moshpit risk: ${risk}` : "";
+  r.style.color = st.readiness === "maximum" ? css("--critical") : st.readiness === "elevated" ? css("--attention") : css("--muted");
 }
 function renderMosh(ms) {
   const el = document.getElementById("mosh");
@@ -194,26 +217,59 @@ function renderMosh(ms) {
 }
 function renderIncidents(list) {
   const box = document.getElementById("incidents");
-  if (!list.length) { box.innerHTML = '<div class="empty">No incidents.</div>'; return; }
-  const order = i => (CLOSED.includes(i.state) ? 10 : 0) + ({ critical: 0, attention: 1, info: 2 }[i.level] ?? 3);
+  if (!list.length) { box.innerHTML = '<div class="empty">No incidents.</div>'; box.dataset.key = ""; return; }
+  const order = i => (CLOSED.includes(i.state) ? 10 : i.state === "detected" ? 0 : 1);
   const sorted = [...list].sort((a, b) => order(a) - order(b) || (b.t_first ?? 0) - (a.t_first ?? 0));
-  const key = JSON.stringify(sorted.map(i => [i.id, i.state, i.level]));
+  const key = JSON.stringify(sorted.map(i => [i.id, i.state, i.responder && i.responder.team,
+                                              i.responder && Math.round(i.responder.eta_s / 5)]));
   if (box.dataset.key === key) return;                   // keep buttons stable between pushes
   box.dataset.key = key; box.innerHTML = "";
   for (const i of sorted) {
+    const closed = CLOSED.includes(i.state);
     const d = document.createElement("div");
-    d.className = `inc ${i.level} ${CLOSED.includes(i.state) ? "closed" : ""}`;
+    d.className = "inc " + (closed ? "closed" : i.state === "detected" ? "detected" : "active");
+    const col = closed ? css("--muted") : i.state === "detected" ? css("--attention") : css("--critical");
+    const team = i.responder ? `<div class="team">→ ${i.responder.name} · ${fmtEta(i.responder.eta_s)}</div>` : "";
     d.innerHTML = `<div class="row"><span class="title">${TYPE[i.type] || i.type}</span>
-      <span class="state" style="color:${css("--" + i.level) || css("--muted")}">${i.level} · ${i.state}</span></div>
-      <div class="sub">${i.id} · since t=${i.t_first ?? "–"} s · (${i.x.toFixed(1)}, ${i.y.toFixed(1)}) ±${i.sigma.toFixed(1)} m · ${i.sources.join(", ")} · ${i.raised_by.replace("_", " ")}</div>
-      <div class="actions"></div>`;
+      <span class="state" style="color:${col}">${i.level} · ${i.state}</span></div>
+      <div class="sub">${i.id} · (${i.x.toFixed(1)}, ${i.y.toFixed(1)}) ±${i.sigma.toFixed(1)} m · ${i.sources.join(", ")} · ${i.raised_by.replace("_", " ")}</div>
+      ${team}<div class="actions"></div>`;
     const act = d.querySelector(".actions");
     const btn = (label, cls, cmd) => { const b = document.createElement("button"); b.textContent = label;
       if (cls) b.className = cls; b.onclick = () => send(cmd, i.id); act.appendChild(b); };
     if (i.state === "detected") { btn("Confirm", "primary", "confirm"); btn("Dismiss", "", "dismiss"); }
-    else if (!CLOSED.includes(i.state)) btn("Resolve", "ok", "resolve");
+    else if (!closed) btn("Resolve", "ok", "resolve");
     box.appendChild(d);
   }
+}
+
+// --- camera -------------------------------------------------------------------------------
+function renderCamera(cams, simulation) {
+  const note = document.getElementById("camnote"), c = document.getElementById("cam");
+  const cam = cams.find(x => x.image) || null;
+  document.getElementById("camtitle").textContent = cam ? `Camera ${cam.sensor} · ${cam.kind}` : "Camera";
+  document.getElementById("camwrap").classList.toggle("synthetic", !cam);
+  if (!cam) {
+    note.style.display = "flex";
+    note.textContent = simulation ? "synthetic scenario" : "no camera image";
+    c.getContext("2d").clearRect(0, 0, c.width, c.height); return;
+  }
+  note.style.display = "none";
+  const key = `${cam.sensor}:${cam.frame_id}`;
+  const draw = () => {
+    const W = c.clientWidth, H = c.clientHeight, dpr = window.devicePixelRatio || 1;
+    c.width = W * dpr; c.height = H * dpr;
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.drawImage(camImg, 0, 0, W, H);
+    const sx = W / cam.width, sy = H / cam.height;
+    for (const [x1, y1, x2, y2, down] of cam.boxes) {
+      g.strokeStyle = down ? css("--critical") : "#7ee0ff"; g.lineWidth = down ? 2 : 1;
+      g.strokeRect(x1 * sx, y1 * sy, (x2 - x1) * sx, (y2 - y1) * sy);
+    }
+  };
+  if (camFrame !== key) { camFrame = key; const img = new Image();
+    img.onload = () => { camImg = img; draw(); }; img.src = `/frame/${cam.sensor}?f=${cam.frame_id}`; }
+  else if (camImg.complete && camImg.naturalWidth) draw();
 }
 
 // --- map ----------------------------------------------------------------------------------
@@ -227,41 +283,79 @@ function drawMap(s) {
   const W = c.clientWidth, H = c.clientHeight;
   if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
   const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const site = s.site;
+  if (site) {
+    site.stage.forEach(([x, y]) => grow(x, y, 2)); site.barrier.forEach(([x, y]) => grow(x, y, 2));
+    site.exits.forEach(e => grow(e.at[0], e.at[1], 3)); site.teams.forEach(t => grow(t.x, t.y, 3));
+  }
   s.people.forEach(p => grow(p.x, p.y)); s.incidents.forEach(i => grow(i.x, i.y));
   s.moshpits.forEach(m => grow(m.x, m.y, m.r + 2));
-  if (s.perf && s.perf.perception_ms_p50 != null)
-    document.getElementById("clock").textContent += ` · ${s.perf.perception_ms_p50} ms/frame`;
   if (!bounds) return;
   const k = Math.min(W / (bounds.x1 - bounds.x0), H / (bounds.y1 - bounds.y0));
   const ox = (W - k * (bounds.x1 - bounds.x0)) / 2, oy = (H - k * (bounds.y1 - bounds.y0)) / 2;
   const X = x => ox + k * (x - bounds.x0), Y = y => H - oy - k * (y - bounds.y0);   // north up
-  g.strokeStyle = css("--line"); g.lineWidth = 1;                                     // 5 m grid
+  g.strokeStyle = "#1a2433"; g.lineWidth = 1;                                         // 5 m grid
   for (let x = Math.ceil(bounds.x0 / 5) * 5; x <= bounds.x1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
   for (let y = Math.ceil(bounds.y0 / 5) * 5; y <= bounds.y1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
-  document.getElementById("scale").textContent = "grid 5 m · north up";
-  for (const d of s.density || []) {                                                // people/m², 3x3 smoothed
-    const col = d.d >= 4 ? css("--critical") : d.d >= 2 ? css("--attention") : css("--info");
-    g.fillStyle = col + (d.d >= 4 ? "55" : d.d >= 2 ? "40" : "22");
+  for (const d of s.density || []) {                                                  // people/m², 3x3 smoothed
+    if (d.d < 2) continue;
+    g.fillStyle = d.d >= 4 ? css("--critical") + "55" : css("--attention") + "30";
     g.fillRect(X(d.x), Y(d.y + d.size), k * d.size, k * d.size);
   }
-  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 200);
-  for (const m of s.moshpits) {
-    const col = m.state === "incident" ? css("--critical") : css("--ok");
+  g.font = "600 12px system-ui, sans-serif";
+  if (site) {
+    g.beginPath(); site.stage.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
+    g.fillStyle = css("--stage") + "55"; g.fill(); g.strokeStyle = css("--stage"); g.lineWidth = 2; g.stroke();
+    const sc = site.stage.reduce((a, [x, y]) => [a[0] + x / site.stage.length, a[1] + y / site.stage.length], [0, 0]);
+    g.fillStyle = "#d9d0ff"; g.textAlign = "center"; g.fillText("MAIN STAGE", X(sc[0]), Y(sc[1]) + 4);
+    g.beginPath(); site.barrier.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
+    g.strokeStyle = "#9aa7b4"; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+    const end = site.barrier[site.barrier.length - 1];
+    g.fillStyle = "#9aa7b4"; g.textAlign = "left"; g.fillText("barrier", X(end[0]) + 6, Y(end[1]) + 4);
+    for (const e of site.exits) {
+      g.fillStyle = css("--ok"); g.fillRect(X(e.at[0]) - 8, Y(e.at[1]) - 8, 16, 16);
+      g.textAlign = "center"; g.fillText(e.name, X(e.at[0]), Y(e.at[1]) + 22);
+    }
+  }
+  for (const m of s.moshpits) {                                                         // outline only
     g.beginPath(); g.arc(X(m.x), Y(m.y), k * m.r, 0, 2 * Math.PI);
-    g.fillStyle = col + (m.state === "incident" ? "33" : "1f"); g.fill();
-    g.strokeStyle = col; g.lineWidth = m.state === "incident" ? 2 + 2 * pulse : 2; g.stroke();
+    g.strokeStyle = m.state === "incident" ? css("--critical") : css("--ok");
+    g.lineWidth = 2; g.setLineDash([8, 5]); g.stroke(); g.setLineDash([]);
+    g.fillStyle = g.strokeStyle; g.textAlign = "center";
+    g.fillText(m.state === "incident" ? "pit · incident" : "pit", X(m.x), Y(m.y) + k * m.r + 14);
   }
   for (const p of s.people) {
-    g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 6 : 4, 0, 2 * Math.PI);
+    g.beginPath(); g.arc(X(p.x), Y(p.y), p.down ? 5 : 2.4, 0, 2 * Math.PI);
     g.fillStyle = p.down ? css("--critical") : css("--person"); g.fill();
   }
-  for (const i of s.incidents) {
-    if (CLOSED.includes(i.state)) continue;
-    const col = css("--" + i.level) || css("--info"), r = Math.max(14, k * Math.max(i.sigma, 1.5));
-    g.beginPath(); g.arc(X(i.x), Y(i.y), r + (i.state === "detected" ? 6 * pulse : 0), 0, 2 * Math.PI);
-    g.strokeStyle = col; g.lineWidth = 3; g.stroke();
-    g.fillStyle = col; g.font = "600 13px system-ui, sans-serif";
-    g.fillText(`${TYPE[i.type] || i.type} · ${i.state}`, X(i.x) + r + 6, Y(i.y) + 4);
+  const open = s.incidents.filter(i => !CLOSED.includes(i.state));
+  for (const i of open) {                                                               // team -> incident
+    const r = i.responder; if (!r) continue;
+    const [[ax, ay], [bx, by]] = r.path;
+    g.beginPath(); g.moveTo(X(ax), Y(ay)); g.lineTo(X(bx), Y(by));
+    g.strokeStyle = css("--team"); g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
+    const mx = X(ax) + (X(bx) - X(ax)) * 0.35, my = Y(ay) + (Y(by) - Y(ay)) * 0.35, label = fmtEta(r.eta_s);
+    g.textAlign = "center"; const w = g.measureText(label).width + 10;
+    g.fillStyle = "rgba(11,15,20,.85)"; g.fillRect(mx - w / 2, my - 10, w, 18);
+    g.fillStyle = css("--team"); g.fillText(label, mx, my + 3);
+  }
+  if (site) for (const t of site.teams) {
+    g.fillStyle = css("--team"); g.fillRect(X(t.x) - 7, Y(t.y) - 7, 14, 14);
+    g.fillStyle = "#0b0f14"; g.textAlign = "center";
+    g.fillText(t.role[0].toUpperCase(), X(t.x), Y(t.y) + 4);
+    g.fillStyle = css("--team"); g.fillText(t.name, X(t.x), Y(t.y) - 11);
+  }
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+  for (const i of open) {
+    const R = Math.max(12, k * Math.max(i.sigma, 1.2));
+    g.beginPath(); g.arc(X(i.x), Y(i.y), R + (i.state === "detected" ? 5 * pulse : 0), 0, 2 * Math.PI);
+    if (i.state === "detected") {                                                        // amber, pulsing outline
+      g.strokeStyle = css("--attention"); g.globalAlpha = 0.55 + 0.45 * pulse; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1;
+    } else {                                                                              // confirmed: solid red
+      g.fillStyle = css("--critical") + "cc"; g.fill(); g.strokeStyle = css("--critical"); g.lineWidth = 2; g.stroke();
+    }
+    g.fillStyle = i.state === "detected" ? css("--attention") : css("--critical"); g.textAlign = "left";
+    g.fillText(`${TYPE[i.type] || i.type} · ${i.state}`, X(i.x) + R + 8, Y(i.y) + 4);
   }
 }
 window.addEventListener("resize", () => state && drawMap(state));
