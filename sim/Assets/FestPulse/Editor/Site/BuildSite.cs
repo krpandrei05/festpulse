@@ -765,6 +765,7 @@ namespace FestPulse.Sim.EditorTools
                 SensorId = id,
                 Kind = sensors.First(s => s.Id == id).Kind == "free" ? "drone" : sensors.First(s => s.Id == id).Kind,
                 Camera = GameObject.Find(id).GetComponent<Camera>(),
+                ImageFps = (float)sensors.First(s => s.Id == id).Fps,
             }).ToList();
             if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.FallClip) == null)
                 Debug.LogError($"[BuildSite] {MixamoImport.FallClip} is missing: the fall will not play");

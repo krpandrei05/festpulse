@@ -65,6 +65,8 @@ namespace FestPulse.Sim.Data
         public IntrinsicsInfo Intrinsics;
         public float HeightM;
         public SitePose StaticPose;  // null when the camera moves
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? ImageEvery;      // only for a camera with its own rate; else the episode's
     }
 
     public sealed class IntrinsicsInfo

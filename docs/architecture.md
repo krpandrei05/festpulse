@@ -609,7 +609,7 @@ Event types: `fallen_person`, `fight`, `moshpit_normal`, `moshpit_incident`, `in
 - People fully outside the image or with `visible_frac < 0.05` are left out.
 - Detection class mapping for YOLO: `posture == "down"` → `person_down`, else `person`.
 - Temporal models can train on `labels.jsonl` alone (ground positions, keypoints, activities over time), with noise added to imitate edge output; images are needed only for detectors and counters.
-- **Labels every frame, images every Nth frame** in clip episodes (`image_every` in `episode.json`, default 5; each `labels.jsonl` line has `"has_image": true|false`). Temporal models get 10 fps labels while the dataset stays several times smaller.
+- **Labels every frame, images every Nth frame** in clip episodes (`image_every` in `episode.json`, default 5; a camera with its own rate, such as a counting drone at 0.5 fps, carries its own `image_every` in `cameras[]`, which wins; each `labels.jsonl` line has `"has_image": true|false`). Temporal models get 10 fps labels while the dataset stays several times smaller.
 - `posture` keeps `sitting` separate from `down` even though v1 maps it to `person` for YOLO: sitting people are the main confuser for a fallen person, and S may switch to a one-class detector plus a posture classifier without new exports.
 - **`bbox_source`:** v1 may ship `bounds` boxes while the instance-mask pass is built; S filters or corrects them. Visible-pixel boxes matter a lot in dense crowds; this is a known risk (section 17).
 - **Delivery:** zipped per dataset version, uploaded as a private Kaggle dataset (`fp-synth-v{N}`) so Colab and Kaggle notebooks pull it. Rough size: 20,000 frames ≈ 4 GB.

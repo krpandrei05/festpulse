@@ -57,7 +57,7 @@ def _check_camera(cam_dir: Path, cam: EpisodeCamera, episode: Episode, root: Pat
             problems.append(f"{where}:{n}: {_first_error(e)}")
             continue
         lines.append(line)
-        found = _check_people(line, cam) + _check_timing(line, episode)
+        found = _check_people(line, cam) + _check_timing(line, episode, cam)
         problems += [f"{where}:{n}: {p}" for p in found]
     problems += [f"{where}:{n}: {p}" for n, p in _check_tracks(lines)]
 
@@ -92,19 +92,20 @@ def _check_people(line: LabelLine, cam: EpisodeCamera) -> list[str]:
     return problems
 
 
-def _check_timing(line: LabelLine, episode: Episode) -> list[str]:
+def _check_timing(line: LabelLine, episode: Episode, cam: EpisodeCamera) -> list[str]:
     if episode.kind != "clip":
         return []
     problems: list[str] = []
     expected_t = round(line.frame_idx / episode.fps, 6)
     if abs(line.t - expected_t) > 0.5 / episode.fps:
         problems.append(f"t {line.t} but frame_idx {line.frame_idx} at {episode.fps} fps means {expected_t}")
-    image_due = line.frame_idx % episode.image_every == 0
+    every = cam.image_every or episode.image_every
+    image_due = line.frame_idx % every == 0
     if line.has_image and not image_due:
-        problems.append(f"has_image true but image_every {episode.image_every} "
+        problems.append(f"has_image true but image_every {every} "
                         f"puts no image on frame {line.frame_idx}")
     elif image_due and not line.has_image:
-        problems.append(f"has_image false but image_every {episode.image_every} "
+        problems.append(f"has_image false but image_every {every} "
                         f"puts an image on frame {line.frame_idx}")
     return problems
 

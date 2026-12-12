@@ -158,6 +158,14 @@ def test_has_image_off_the_image_every_pattern_is_reported(tmp_path: Path) -> No
     assert problems == [f"{LABELS}:1: has_image false but image_every 2 puts an image on frame 0"]
 
 
+def test_a_camera_with_its_own_image_every_is_checked_against_it(tmp_path: Path) -> None:
+    episode = copy.deepcopy(EPISODE)
+    episode["cameras"][0]["image_every"] = 1
+    lines = label_lines()
+    lines[1]["has_image"] = True
+    assert check_dataset(write_dataset(tmp_path, episode=episode, lines=lines, images=(0, 1))) == []
+
+
 def test_a_clip_with_the_wrong_number_of_frames_is_reported(tmp_path: Path) -> None:
     problems = check_dataset(write_dataset(tmp_path, lines=label_lines()[:1]))
     assert problems == [f"{LABELS}: 1 label lines, duration_s 0.2 at 10.0 fps means 2"]

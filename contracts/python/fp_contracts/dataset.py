@@ -67,6 +67,7 @@ class EpisodeCamera(_Model):
     intrinsics: Intrinsics
     height_m: float
     static_pose: Pose | None = None  # null when the camera moves; labels.jsonl has every pose
+    image_every: int | None = None  # only for a camera with its own rate; else the episode's
 
 
 class Event(_Model):

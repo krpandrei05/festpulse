@@ -15,12 +15,14 @@ namespace FestPulse.Sim.Runtime
         public string SensorId = "c0";
         public string Kind = "fixed";  // "fixed" | "drone" | "tethered"
         public Camera Camera;
+        [Tooltip("Images per second (fps of the sensor in config/sensors.yaml); 0: every ImageEvery-th label frame.")]
+        public float ImageFps;
     }
 
     /// <summary>
     /// Records one clip episode in play mode: a fixed time step, a warm-up so animations and
-    /// auto-exposure settle, then per label frame every camera is labelled (FrameLabeler) and, every
-    /// ImageEvery frames, its image is saved. Images and labels are taken at the end of the same
+    /// auto-exposure settle, then per label frame every camera is labelled (FrameLabeler) and, at its
+    /// own rate (ImageSchedule), its image is saved. Images and labels are taken at the end of the same
     /// frame, so they show the same instant. A clip of LabelFrames frames is started by the editor
     /// menu (FestPulse > Export Sample Episode). A Live recorder starts with Play and writes until
     /// Play stops, into Recordings/live/, for ml/demo/server.py --live to follow.
@@ -115,16 +117,15 @@ namespace FestPulse.Sim.Runtime
             for (_written = 0; Live || _written < LabelFrames; )
             {
                 int frame = _written;
-                bool image = frame % ImageEvery == 0;
-                // Live: the capture cameras render only the frames whose image is kept.
-                if (Live) foreach (var c in Cameras) c.Camera.enabled = image && Watching(c.Camera);
+                // The capture cameras render only the frames whose image is kept.
+                foreach (var c in Cameras) c.Camera.enabled = Due(c, frame) && (!Live || Watching(c.Camera));
                 yield return new WaitForEndOfFrame();
                 var snapshots = people.Select(p => p.Snapshot(precise: !Live || p.Precise)).ToList();
                 foreach (var c in Cameras)
                 {
                     var label = FrameLabeler.Label(Spec(c.Camera), snapshots, occlusion);
                     byte[] jpeg = null;
-                    if (image && (!Live || Watching(c.Camera)))
+                    if (Due(c, frame) && (!Live || Watching(c.Camera)))
                     {
                         var previous = RenderTexture.active;
                         RenderTexture.active = targets[c];
@@ -147,6 +148,10 @@ namespace FestPulse.Sim.Runtime
             Debug.Log($"[EpisodeRecorder] wrote {EpisodeId}: {Cameras.Count} cameras x {LabelFrames} label frames to {datasetRoot}");
             done?.Invoke();
         }
+
+        int Every(CaptureCamera c) => ImageSchedule.Every(Fps, c.ImageFps, ImageEvery);
+
+        bool Due(CaptureCamera c, int frame) => frame % Every(c) == 0;
 
         readonly HashSet<int> _fallen = new HashSet<int>();
 
@@ -287,6 +292,7 @@ namespace FestPulse.Sim.Runtime
                 return new CameraInfo
                 {
                     SensorId = c.SensorId, Kind = c.Kind, Modality = "rgb", Width = Width, Height = Height,
+                    ImageEvery = ImageSchedule.Override(Every(c), ImageEvery),
                     Intrinsics = new IntrinsicsInfo { Fx = spec.Fx, Fy = spec.Fy, Cx = spec.Cx, Cy = spec.Cy },
                     HeightM = c.Camera.transform.position.y,
                     // A patrolling drone moves: every label line carries its pose instead.
