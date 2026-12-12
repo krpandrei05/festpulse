@@ -66,6 +66,8 @@ def test_the_festival_files_load():
     festival = load_site(REPO / "config" / "site.yaml")
     cameras = load_sensors(REPO / "config" / "sensors.yaml", festival)
     assert {"cam-foh-1", "cam-pole-2", "cam-pole-3", "cam-gate-main", "cam-backstage-1",
-            "drone-t1-rgb", "drone-t2-rgb"} == {c.id for c in cameras}
+            "drone-t1-rgb", "drone-t2-rgb",
+            *(f"drone-c{n}-rgb" for n in range(1, 8)),
+            *(f"drone-p{n}-rgb" for n in range(1, 5))} == {c.id for c in cameras}
     assert festival.zone_at(215, 265) == "main-golden"
     assert festival.restricted_polygons()

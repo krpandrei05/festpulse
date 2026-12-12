@@ -92,6 +92,7 @@ An **orchestrator of drones and cameras** (fixed cameras, tethered drones, free-
 - **Fixed cameras:** poles, the sound tower, entrances.
 - **Tethered drones:** powered from the ground, they stay up for hours at ~50–70 m, day and night (with thermal). Already used at festivals: at Tomorrowland 2023, two drones for 3 days, for 80,000 people. They act as "fixed cameras in the air".
 - **Free-flying drones:** patrol, incident verification, and a light beacon above the patient. Batteries last 20–40 minutes, so they rotate and are replaced automatically.
+- **Main stage layout (decided 12 Dec):** every drone flies at 80 m with 2560×1440 cameras (about 28–32 px/m on the ground). Seven tethered drones look straight down and count, each zone on its own (1 over the Golden Circle, 6 over the general crowd); four free drones (2 per zone) look obliquely from fixed stops, 15 s each, at 5 fps only while still, to classify fights and moshpits and to give the second source. Positions: `sim/tools/place_drones.py`. The demo cameras stay as they are.
  
 ## 6. Drones and the pilot
 - **Before the festival,** the pilot defines:
