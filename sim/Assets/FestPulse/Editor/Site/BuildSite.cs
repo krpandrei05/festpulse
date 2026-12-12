@@ -86,6 +86,7 @@ namespace FestPulse.Sim.EditorTools
             LiveDemo(crowd, mainStage, sensors);
             Medics(crowd, mainStage);
             Overview(mainStage);
+            Presenter(crowd);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log($"[BuildSite] {ScenePath}: {_site.Zones.Count} zones, {_site.RestrictedAreas.Count} restricted areas, {cameras} cameras");
@@ -808,6 +809,28 @@ namespace FestPulse.Sim.EditorTools
             camera.farClipPlane = 3000f;
             camera.transform.position = stage.TransformPoint(28, 34, 125);
             camera.transform.LookAt(stage.TransformPoint(0, 8, 15));
+        }
+
+        /// <summary>Lets the Game view camera jump between views and fly (PresenterCamera).</summary>
+        static void Presenter(CrowdSpawner crowd)
+        {
+            var main = GameObject.Find("Main Camera").GetComponent<Camera>();
+            // A second screen camera with the drones' infrared look, for their points of view.
+            var infrared = new GameObject("Main Camera Infrared").AddComponent<Camera>();
+            infrared.gameObject.AddComponent<HDAdditionalCameraData>().volumeLayerMask = 1 | (1 << InfraredLayer);
+            infrared.farClipPlane = main.farClipPlane;
+            infrared.transform.SetPositionAndRotation(main.transform.position, main.transform.rotation);
+            infrared.enabled = false;
+
+            var presenter = main.gameObject.AddComponent<PresenterCamera>();
+            presenter.Normal = main;
+            presenter.Infrared = infrared;
+            var cameras = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            presenter.FixedDroneEye = cameras.First(c => c.name == "drone-t1-rgb");
+            presenter.PatrolEye = cameras.First(c => c.name == "drone-t2-rgb");
+            presenter.PatrolDrone = GameObject.Find("drone-t2").transform;
+            presenter.Crowd = crowd;
+            presenter.Ambulance = Object.FindFirstObjectByType<Ambulance>();
         }
     }
 }

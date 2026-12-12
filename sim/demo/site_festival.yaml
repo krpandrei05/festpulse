@@ -8,10 +8,11 @@ barrier: [[168.0, 264.8], [206.0, 252.5], [215.6, 282.0], [218.2, 285.3], [222.1
 exits:
   - {id: exit-west, name: West exit, at: [180.7, 303.9]}
   - {id: exit-east, name: East exit, at: [266.3, 276.0]}
-# Medics 1 is the ambulance, waiting at the main gate (sim/: BuildSite.AmbulanceRoute). The gate is
-# 300 m away; the screen keeps a marker that is out of view on the edge of the map.
+# Medics 1 is the ambulance. In Unity it drives from the main gate (sim/: BuildSite.AmbulanceRoute);
+# here it stands where that road reaches the stage area: the map zooms to take in every team base,
+# and a base at the gate, 300 m away, would shrink the crowd to a few pixels.
 teams:
-  medic-1: {at: [201.0, 575.0], label: Ambulance (main gate)}
+  medic-1: {at: [284.5, 309.0], label: Ambulance (main gate)}
   security-1: {at: [262.0, 262.0], label: Security S1}
   steward-1: {at: [183.0, 296.0], label: Steward W1}
   fire-1: {at: [247.0, 300.0], label: Fire F1}
@@ -21,8 +22,8 @@ responders:
   critical_density: [steward, security]
   intrusion: [security]
   smoke_fire: [fire]
-# The screen's ETA is the straight line from the base at walk_mps. For the fall (296 m) this
-# matches the ambulance's drive along the longer road, about 35 s from dispatch.
-walk_mps: 8.5
+# The screen's ETA is the straight line from the base at walk_mps. For the fall (62 m) this
+# matches the ambulance's whole drive from the gate, about 35 s from dispatch.
+walk_mps: 1.8
 crowd_slowdown: 0.0
 clock_start: "23:30:00"
