@@ -36,9 +36,28 @@ def test_a_single_candidate_or_a_short_blip_raises_nothing():
     assert alarms_from([det(3.0), det(3.5)], CFG) == []
 
 
-def test_a_gap_longer_than_max_gap_starts_a_new_run():
-    dets = [det(t) for t in (1.0, 1.5, 2.0)] + [det(t) for t in (6.0, 6.5, 7.0)]
-    assert [a.t_raised for a in alarms_from(dets, CFG)] == [2.0, 7.0]
+def test_a_gap_longer_than_max_gap_breaks_a_run_before_it_raises():
+    dets = [det(t) for t in (1.0, 1.5)] + [det(t) for t in (6.0, 6.5, 7.0)]
+    assert [a.t_raised for a in alarms_from(dets, CFG)] == [7.0]
+
+
+def test_a_repeat_at_the_same_spot_attaches_to_the_open_alarm():
+    dets = [det(t) for t in (1.0, 1.5, 2.0)] + [det(t, where=(3.0, 0.0)) for t in (30.0, 30.5, 31.0)]
+
+    (a,) = alarms_from(dets, CFG)
+
+    assert (a.t_raised, a.t_last) == (2.0, 31.0)
+
+
+def test_a_repeat_elsewhere_is_a_new_alarm():
+    dets = [det(t) for t in (1.0, 1.5, 2.0)] + [det(t, where=(9.0, 0.0)) for t in (30.0, 30.5, 31.0)]
+    assert [a.t_raised for a in alarms_from(dets, CFG)] == [2.0, 31.0]
+
+
+def test_intrusion_needs_two_seconds_like_the_central():
+    short = [det(t, kind="intrusion") for t in (1.0, 1.5, 2.0, 2.5)]
+    assert alarms_from(short, CFG) == []
+    assert [a.t_raised for a in alarms_from(short + [det(3.0, kind="intrusion")], CFG)] == [3.0]
 
 
 def test_candidates_far_apart_or_of_other_types_are_separate_runs():

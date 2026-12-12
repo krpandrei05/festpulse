@@ -6,7 +6,8 @@ Pipeline, per episode and camera of a simulator dataset:
 2. the analyzer's candidates (and moshpit activities in state "incident") -> Detections;
 3. Detections -> Alarms with the central's single-sensor raising rule (services/central
    flow.py: a run of same-type candidates within same_place_m, gaps <= max_gap_s, raised
-   once it has lasted persist_s), so the numbers are alarms the demo would show;
+   once it has lasted persist_s for its type; later ones near an open alarm attach to it),
+   so the numbers are alarms the demo would show;
 4. Alarms vs. the episode's events -> per incident type: recall, precision, time to detect,
    false alarms per hour overall and on episodes with a normal moshpit (DD §8 main metric).
 """
@@ -35,7 +36,9 @@ class EvalConfig:
     noise: WindowNoise = field(default_factory=WindowNoise)
     seed: int = 0
     split: str | None = None          # None: every episode folder
-    persist_s: float = 1.0            # central persistence for analyzer types (flow.py)
+    persist_s: dict[str, float] = field(default_factory=lambda: {  # as services/central Params
+        "fallen_person": 1.0, "fight": 1.0, "critical_density": 1.0, "moshpit_incident": 1.0,
+        "intrusion": 2.0, "smoke_fire": 2.0})
     max_gap_s: float = 2.5
     same_place_m: float = 5.0
     grace_s: float = 5.0              # an alarm this long after an event ends still counts
@@ -99,24 +102,41 @@ class TypeScore:
 
 
 def alarms_from(detections: list[Detection], cfg: EvalConfig) -> list[Alarm]:
-    """The central's single-sensor raising rule applied to one analyzer's detections."""
+    """The central's single-sensor raising rule (services/central flow.py, architecture §6.4).
+
+    A detection near an open alarm of the same type (within same_place_m) attaches to it.
+    Otherwise it extends a run (same type, within same_place_m of the run's last detection,
+    gap <= max_gap_s), and a run raises an alarm once it has lasted persist_s for its type.
+    With no operator in the loop, an alarm stays open to the end of its episode, so a
+    repeat at the same spot is the same alarm (the 60 s quiet time after closing never
+    applies). Two-source confirmation is out of scope: one sensor is scored at a time.
+    """
+    open_alarms: dict[tuple, list[dict]] = defaultdict(list)
     runs: dict[tuple, list[list[Detection]]] = defaultdict(list)
     for d in sorted(detections, key=lambda d: d.t):
         key = (d.episode_id, d.sensor_id, d.type)
-        open_runs = [r for r in runs[key] if d.t - r[-1].t <= cfg.max_gap_s
-                     and math.dist(d.ground, r[-1].ground) <= cfg.same_place_m]
-        if open_runs:
-            min(open_runs, key=lambda r: math.dist(d.ground, r[-1].ground)).append(d)
+        near = [a for a in open_alarms[key] if math.dist(d.ground, a["ground"]) <= cfg.same_place_m]
+        if near:
+            a = min(near, key=lambda a: math.dist(d.ground, a["ground"]))
+            a["t_last"], a["ground"] = d.t, d.ground
+            a["ids"].update(d.track_ids)
+            continue
+        live = [r for r in runs[key] if d.t - r[-1].t <= cfg.max_gap_s
+                and math.dist(d.ground, r[-1].ground) <= cfg.same_place_m]
+        if live:
+            run = min(live, key=lambda r: math.dist(d.ground, r[-1].ground))
+            run.append(d)
         else:
-            runs[key].append([d])
-    alarms = []
-    for (ep, cam, kind), rs in runs.items():
-        for r in rs:
-            raised = next((d for d in r if d.t - r[0].t >= cfg.persist_s - 1e-9), None)
-            if raised is None:
-                continue
-            alarms.append(Alarm(ep, cam, kind, r[0].t, raised.t, r[-1].t, raised.ground,
-                                tuple(sorted({i for d in r for i in d.track_ids}))))
+            run = [d]
+            runs[key].append(run)
+        if d.t - run[0].t >= cfg.persist_s.get(d.type, 1.0) - 1e-9:
+            runs[key].remove(run)
+            open_alarms[key].append({"t_first": run[0].t, "t_raised": d.t, "t_last": d.t,
+                                     "ground": d.ground, "raised_at": d.ground,
+                                     "ids": {i for x in run for i in x.track_ids}})
+    alarms = [Alarm(ep, cam, kind, a["t_first"], a["t_raised"], a["t_last"], a["raised_at"],
+                    tuple(sorted(a["ids"])))
+              for (ep, cam, kind), als in open_alarms.items() for a in als]
     return sorted(alarms, key=lambda a: (a.episode_id, a.sensor_id, a.t_raised))
 
 
