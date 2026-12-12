@@ -165,6 +165,8 @@ def main() -> None:
     p.add_argument("--episode")
     p.add_argument("--demo", action="store_true", help="synthetic pit episode (labels, no Unity)")
     p.add_argument("--live", type=Path)
+    p.add_argument("--idle-s", type=float, default=None,
+                   help="live: stop after this long without frames (default: wait forever)")
     p.add_argument("--source", choices=("images", "labels"), default=None,
                    help="default: labels for --demo, images otherwise")
     p.add_argument("--analyzers", default=rp.DEFAULT_ANALYZERS)
@@ -216,7 +218,7 @@ def main() -> None:
                            else tuple(k.strip() for k in args.motion_kinds.split(",")))
 
     def make_steps():
-        return (rp.follow(args.live, sensors, source) if args.live
+        return (rp.follow(args.live, sensors, source, idle_s=args.idle_s) if args.live
                 else rp.replay(ds, ep_id, sensors, source))
 
     runner = Runner(make_pipeline, make_steps, 0.0 if args.live else args.speed, args.loop and not args.live)

@@ -90,12 +90,13 @@ def replay(ds: SynthDataset, episode_id: str, sensors: list[str], source: str) -
 
 
 def follow(folder: Path, sensors: list[str], source: str, poll_s: float = 0.2,
-           idle_s: float = 10.0) -> Iterator[Step]:
-    """Live: new labels.jsonl lines as the simulator appends them; stops after idle_s quiet."""
+           idle_s: float | None = 10.0) -> Iterator[Step]:
+    """Live: new labels.jsonl lines as the simulator appends them; stops after idle_s quiet
+    (None: never stops, waits through any pause)."""
     offsets = {s: 0 for s in sensors}
     pending = {s: "" for s in sensors}
     quiet_since = time.monotonic()
-    while time.monotonic() - quiet_since < idle_s:
+    while idle_s is None or time.monotonic() - quiet_since < idle_s:
         got = False
         for s in sensors:
             path = folder / "cams" / s / "labels.jsonl"
