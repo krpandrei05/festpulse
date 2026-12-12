@@ -1,0 +1,24 @@
+# The screen's site for Unity episodes (--live and replays), in the frame of config/site.yaml:
+# stage, barrier and exits are read from that file by id; only the team bases are set here,
+# because config/ has no positions for them yet. Bases are provisional, around the main stage.
+site: ../../config/site.yaml
+zone: main-front
+stage_obstacle: stage-main          # walkable.obstacles id
+barrier_fence: front-barrier-main   # fences id
+exit_landmarks: [gate-main, gate-faleza]
+# Base positions and short screen labels of the teams in config/teams.yaml.
+teams:
+  medic-2: {at: [240, 318], label: Medic M2}        # by the FOH tower, main-front
+  medic-1: {at: [176, 290], label: Medic M1}        # west side of the Golden Circle
+  security-1: {at: [262, 262], label: Security S1}  # east end of the front barrier
+  steward-1: {at: [200, 316], label: Steward W1}
+  fire-1: {at: [290, 300], label: Fire F1}
+responders:
+  fallen_person: [medic]
+  fight: [security]
+  critical_density: [steward, security]
+  intrusion: [security]
+  smoke_fire: [fire]
+walk_mps: 1.4
+crowd_slowdown: 1.0
+clock_start: "23:30:00"
