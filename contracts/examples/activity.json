@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ts": 1765564812000,
+  "zone": "main-front",
+  "items": [
+    {
+      "kind": "moshpit",
+      "state": "normal",
+      "conf": 0.82,
+      "center": [318.0, 192.0],
+      "radius_m": 4.0,
+      "sensor_id": "drone-t1-rgb"
+    }
+  ]
+}

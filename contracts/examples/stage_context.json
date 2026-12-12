@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ts": 1765564810000,
+  "stage_id": "main",
+  "set_id": "main-sat-headliner",
+  "track_id": "trk-drop-a",
+  "position_s": 92.4,
+  "bpm": 128.0,
+  "energy": 0.72,
+  "phase": "build_up",
+  "time_to_drop_s": 8.1,
+  "since_drop_s": null,
+  "readiness": "elevated",
+  "front_zones": ["main-front", "main-golden"],
+  "forecast": {
+    "surge_to_stage": false,
+    "mass_exit_in_s": null
+  }
+}

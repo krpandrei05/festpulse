@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "ts": 1765564825500,
+  "cmd_id": "cmd-01JF8Z6K3M4N5P6Q7R8S9T0V1W",
+  "cmd": "follow_path",
+  "args": {
+    "path": [[200.0, 90.0, 40.0], [312.4, 188.2, 30.0]],
+    "speed_mps": 10.0,
+    "loop": false
+  }
+}

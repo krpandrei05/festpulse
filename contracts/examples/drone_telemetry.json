@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "ts": 1765564812200,
+  "drone_id": "drone-f2",
+  "position": [200.0, 90.0, 40.0],
+  "heading_deg": 45.0,
+  "speed_mps": 8.5,
+  "battery_pct": 72.0,
+  "state": "flying",
+  "tethered": false,
+  "beacon": false,
+  "camera_ok": true,
+  "last_cmd_id": "cmd-01JF8Z6K3M4N5P6Q7R8S9T0V1W"
+}

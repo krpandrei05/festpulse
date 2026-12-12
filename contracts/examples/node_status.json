@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "ts": 1765564800000,
+  "node_id": "central-a",
+  "kind": "central",
+  "state": "online",
+  "zones": ["main-front", "main-golden"]
+}

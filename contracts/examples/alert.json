@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "ts": 1765564820100,
+  "alert_id": "alrt-01JF8Z6K3M4N5P6Q7R8S9T0V1G",
+  "incident_id": "inc-01JF8Z6K3M4N5P6Q7R8S9T0V1B",
+  "zone": "main-front",
+  "role": "control",
+  "level": "critical",
+  "title": "Fallen person in the pit",
+  "location": {
+    "ground": [312.4, 188.15],
+    "sigma_m": 1.5,
+    "geo": [43.96412, 28.64355],
+    "landmark": "10 m right of FOH tower"
+  },
+  "kind": "new"
+}

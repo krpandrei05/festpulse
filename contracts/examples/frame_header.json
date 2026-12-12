@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "ts": 1765564812345,
+  "sensor_id": "cam-foh-1",
+  "frame_id": 18234,
+  "modality": "rgb",
+  "width": 1280,
+  "height": 720,
+  "intrinsics": {
+    "fx": 1108.5,
+    "fy": 1108.5,
+    "cx": 640.0,
+    "cy": 360.0
+  },
+  "pose": {
+    "position": [305.2, 140.8, 12.0],
+    "rotation": [0.1, -0.68, 0.71, 0.12]
+  },
+  "detections": null
+}

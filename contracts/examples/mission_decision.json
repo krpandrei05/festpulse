@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": 1765564826500,
+  "mission_id": "mis-01JF8Z6K3M4N5P6Q7R8S9T0V1E",
+  "decision": "approve",
+  "actor": {
+    "role": "pilot",
+    "user": "pilot-1"
+  }
+}
