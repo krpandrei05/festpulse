@@ -1,7 +1,7 @@
 """intrusion-polygon@1: a person inside a restricted area (DD §8, architecture §12).
 
 The areas are `restricted_areas` of config/site.yaml (site frame, metres); the host reads
-them and passes them in, so the analyzer does no I/O. Frame-level rule: it reports where each
+them and passes them in (required: ValueError without them), so the analyzer does no I/O. Frame-level rule: it reports where each
 track is now, and central adds the persistence (architecture §6.4).
 """
 
@@ -25,9 +25,12 @@ class IntrusionPolygon:
     def __init__(self, areas: Sequence[Sequence[tuple[float, float]]] = (), max_age_s: float = 1.5):
         self.max_age_s = max_age_s      # a track not seen for longer is gone
         polygons = [np.asarray(a, dtype=float) for a in areas]
+        if not polygons or any(len(p) < 3 for p in polygons):
+            raise ValueError("intrusion-polygon@1 needs areas=[polygon, ...], each with 3 or more "
+                             "vertices (restricted_areas of config/site.yaml)")
         # the edges of every area in one array, so all tracks are tested at once
-        self._from = np.concatenate(polygons) if polygons else np.zeros((0, 2))
-        self._to = np.concatenate([np.roll(p, -1, axis=0) for p in polygons]) if polygons else self._from
+        self._from = np.concatenate(polygons)
+        self._to = np.concatenate([np.roll(p, -1, axis=0) for p in polygons])
         self._starts = np.cumsum([0] + [len(p) for p in polygons[:-1]])
 
     def _inside(self, points: np.ndarray) -> np.ndarray:
@@ -42,7 +45,7 @@ class IntrusionPolygon:
     def analyze(self, window: SensorWindow, stage: StageContext | None) -> AnalysisOut:
         # stage is unused: a restricted area is restricted whatever the show is doing
         end = window_end(window)
-        if end is None or not len(self._from):
+        if end is None:
             return AnalysisOut([], [])
         here = [(tid, s) for tid, s in sorted(series(window).items())
                 if end - s.ts[-1] <= self.max_age_s]

@@ -5,7 +5,9 @@ Thresholds apply per cell of the ground map, which central has already smoothed
 evidence["level"]: 2 = attention, 3 = critical. A region is critical when one of its cells has
 been at the critical density for `sustain_s` (unobserved stretches, NaN or missing maps, up to
 `max_gap_s` do not restart that clock), or at once when a dense cell is in turbulent or
-counter-flow motion: the directions of the moving cells around it nearly cancel out.
+counter-flow motion held for `turbulence_s`: the directions of the moving dense cells around it
+nearly cancel out. A critical candidate is placed on the critical cells only, one per group of
+them; a region with none is one attention candidate.
 
 The info threshold raises no candidate (map only, no incident: architecture §7.6); central reads
 it through `map_level` to colour its density map.
@@ -62,7 +64,8 @@ class DensityThreshold:
 
     def __init__(self, info: float = 2.0, attention: float = 4.0, critical: float = 5.0,
                  sustain_s: float = 10.0, max_gap_s: float = 3.0, min_speed: float = 0.3,
-                 min_moving_cells: int = 3, turbulence_coherence: float = 0.5):
+                 min_moving_cells: int = 3, turbulence_coherence: float = 0.5,
+                 turbulence_s: float = 3.0):
         self.info = info                # people/m²
         self.attention = attention
         self.critical = critical
@@ -71,7 +74,8 @@ class DensityThreshold:
         self.min_speed = min_speed                  # m/s; slower cells have no direction
         self.min_moving_cells = min_moving_cells    # in the 3 x 3 around a dense cell
         self.turbulence_coherence = turbulence_coherence  # 1 = one direction, 0 = cancel out
-        self.window_s = max(type(self).window_s, sustain_s + max_gap_s)
+        self.turbulence_s = turbulence_s
+        self.window_s = max(type(self).window_s, max(sustain_s, turbulence_s) + max_gap_s)
 
     def map_level(self, people_per_m2: float) -> str | None:
         """The level of a single reading: None, "info" or "attention". Critical is never one
@@ -95,12 +99,32 @@ class DensityThreshold:
                 break
         return np.where(last.density >= self.critical, last.ts - since, 0.0)
 
-    def _turbulent(self, velocity: np.ndarray | None, shape: tuple[int, int]) -> np.ndarray:
-        """Per cell, whether the moving cells in the 3 x 3 around it head against each other."""
+    def _turbulent_for(self, history: Sequence[GroundGrid]) -> np.ndarray:
+        """Per cell, for how many seconds up to the last map it has been turbulent; -1 = not now."""
+        last = history[-1]
+        since = np.full(last.density.shape, last.ts)
+        now = alive = self._turbulent(last)
+        for g in reversed(history[:-1]):
+            if not alive.any():
+                break
+            if not _same_map(g, last):
+                continue
+            judged = ~np.isnan(g.density) & (g.velocity is not None)
+            if g.velocity is not None:              # no known velocity around = unobserved
+                judged &= _around(np.isfinite(g.velocity).all(axis=2).astype(float)) > 0
+            hit = self._turbulent(g)
+            alive = alive & (since - g.ts <= self.max_gap_s) & (hit | ~judged)
+            since[alive & hit] = g.ts
+        return np.where(now, last.ts - since, -1.0)
+
+    def _turbulent(self, grid: GroundGrid) -> np.ndarray:
+        """Per cell, whether the moving dense cells in the 3 x 3 around it head against each other."""
+        velocity = grid.velocity
         if velocity is None:
-            return np.zeros(shape, dtype=bool)
+            return np.zeros(grid.density.shape, dtype=bool)
         speed = np.linalg.norm(velocity, axis=2)
-        moving = speed >= self.min_speed            # False for NaN (unknown)
+        # False for NaN (unknown); sparse neighbours (aisles, pit edges) do not decide
+        moving = (speed >= self.min_speed) & (grid.density >= self.attention)
         heading = np.where(moving[..., None], velocity / np.where(moving, speed, 1.0)[..., None], 0.0)
         count = _around(moving.astype(float))
         resultant = np.linalg.norm(_around(heading), axis=2)
@@ -112,21 +136,27 @@ class DensityThreshold:
             return []
         grid = history[-1]
         critical_for = self._critical_for(history)
-        turbulence = self._turbulent(grid.velocity, grid.density.shape)
+        turbulent_for = self._turbulent_for(history)
+        dense = grid.density >= self.attention
+        critical = dense & ((critical_for >= self.sustain_s - 1e-6)
+                            | (turbulent_for >= self.turbulence_s - 1e-6))
+        found = [(CRITICAL, cells) for cells in _regions(critical)]
+        found += [(ATTENTION, (rows, cols)) for rows, cols in _regions(dense)
+                  if not critical[rows, cols].any()]
         out = []
-        for rows, cols in _regions(grid.density >= self.attention):
+        for level, (rows, cols) in found:
             d = grid.density[rows, cols].astype(float)
             x = grid.origin[0] + (np.average(cols, weights=d) + 0.5) * grid.cell_m
             y = grid.origin[1] + (np.average(rows, weights=d) + 0.5) * grid.cell_m
             peak = float(d.max())
-            sustained = float(critical_for[rows, cols].max())
-            turbulent = bool(turbulence[rows, cols].any())
-            level = CRITICAL if turbulent or sustained >= self.sustain_s - 1e-6 else ATTENTION
+            sustained = max(0.0, float(critical_for[rows, cols].max()))
+            turbulent_s = max(0.0, float(turbulent_for[rows, cols].max()))
             out.append(CandidateOut(
                 type=IncidentType.CRITICAL_DENSITY,
                 conf=round(min(1.0, peak / self.critical), 3),
                 ground=(float(x), float(y)), sigma_m=grid.cell_m, track_ids=(),
                 evidence={"level": float(level), "peak_density": round(peak, 2),
                           "area_m2": float(len(d) * grid.cell_m ** 2),
-                          "sustained_s": round(sustained, 2), "turbulence": float(turbulent)}))
+                          "sustained_s": round(sustained, 2), "turbulent_s": round(turbulent_s, 2),
+                          "turbulence": float(turbulent_for[rows, cols].max() >= self.turbulence_s - 1e-6)}))
         return out

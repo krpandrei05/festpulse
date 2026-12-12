@@ -127,12 +127,13 @@ def counter_flow(speed: float = 0.8) -> np.ndarray:
 
 
 def only_level(velocity, value=4.0) -> float:
-    (c,) = density().analyze(history(crowd(value), velocity=velocity), None)
+    (c,) = density().analyze(history(*[crowd(value)] * 4, velocity=velocity), None)
     return c.evidence["level"]
 
 
-def test_counter_flow_in_a_dense_crowd_is_critical_at_once():
-    (c,) = density().analyze(history(crowd(4.0), velocity=counter_flow()), None)
+def test_counter_flow_held_for_three_seconds_in_a_dense_crowd_is_critical():
+    assert density().analyze(history(*[crowd(4.0)] * 3, velocity=counter_flow()), None)[0].evidence["level"] == 2.0
+    (c,) = density().analyze(history(*[crowd(4.0)] * 4, velocity=counter_flow()), None)
 
     assert c.evidence["level"] == 3.0 and c.evidence["turbulence"] == 1.0
 
@@ -154,6 +155,24 @@ def test_two_moving_cells_are_too_few_to_call_it_turbulence():
 def test_unknown_velocity_is_not_turbulence():
     assert only_level(None) == 2.0
     assert only_level(flow(np.nan, np.nan)) == 2.0
+
+
+def test_sparse_neighbours_do_not_decide_turbulence():
+    d = crowd(4.0, cols=slice(6, 7)) + crowd(1.0, cols=slice(7, 8))
+    (c,) = density().analyze(history(*[d] * 4, velocity=counter_flow()), None)
+    assert c.evidence["level"] == 2.0
+
+
+# --- where a critical crowd is -------------------------------------------------------------
+
+def test_a_critical_corner_is_reported_where_it_is_not_at_the_centre_of_the_region():
+    d = np.full((30, 30), 4.2, dtype=np.float32)
+    d[0:3, 0:3] = 5.5
+
+    (c,) = density().analyze(history(*[d] * 11), None)
+
+    assert c.evidence["level"] == 3.0 and c.evidence["peak_density"] == pytest.approx(5.5)
+    assert c.ground == pytest.approx((103.0, 203.0))
 
 
 def test_counter_flow_in_a_thin_crowd_raises_nothing():
@@ -185,7 +204,7 @@ def test_the_thresholds_are_parameters():
 
 
 def only_level_with(velocity, **params) -> float:
-    (c,) = density(**params).analyze(history(crowd(4.0), velocity=velocity), None)
+    (c,) = density(**params).analyze(history(*[crowd(4.0)] * 4, velocity=velocity), None)
     return c.evidence["level"]
 
 
@@ -198,7 +217,7 @@ def test_a_longer_sustain_time_asks_for_a_longer_history():
 
 @pytest.mark.parametrize("ref", ["intrusion-polygon@1", "density-threshold@1"])
 def test_identity_and_protocol_fields(ref):
-    a = load(ref)
+    a = load(ref, **({"areas": [BACKSTAGE]} if ref.startswith("intrusion") else {}))
     assert a.method == "rule" and a.version == "1" and a.window_s > 0
     assert isinstance(a.incident_types, tuple)
 
@@ -210,9 +229,10 @@ def test_empty_input_gives_nothing():
     assert density().analyze(history(crowd(np.nan)), None) == []
 
 
-def test_without_configured_areas_there_is_no_intrusion():
-    w = make_window({1: standing(3.0, 4.0)}, duration_s=2.0)
-    assert load("intrusion-polygon@1").analyze(w, None).candidates == []
+@pytest.mark.parametrize("areas", [(), ([],), ([(0.0, 0.0), (1.0, 1.0)],)])
+def test_missing_or_broken_areas_are_refused(areas):
+    with pytest.raises(ValueError, match="areas"):
+        intrusion(areas=areas)
 
 
 def test_same_input_same_output():
