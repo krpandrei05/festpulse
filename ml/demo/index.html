@@ -84,6 +84,7 @@
       <span><span class="dot" style="background:var(--person)"></span>person</span>
       <span><span class="dot" style="background:var(--critical)"></span>person down</span>
       <span><span class="dot" style="background:var(--ok)"></span>moshpit</span>
+      <span><span class="dot" style="background:var(--attention);border-radius:2px"></span>density ≥ 2/m²</span>
       <span id="scale"></span>
     </div>
   </section>
@@ -228,6 +229,8 @@ function drawMap(s) {
   const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   s.people.forEach(p => grow(p.x, p.y)); s.incidents.forEach(i => grow(i.x, i.y));
   s.moshpits.forEach(m => grow(m.x, m.y, m.r + 2));
+  if (s.perf && s.perf.perception_ms_p50 != null)
+    document.getElementById("clock").textContent += ` · ${s.perf.perception_ms_p50} ms/frame`;
   if (!bounds) return;
   const k = Math.min(W / (bounds.x1 - bounds.x0), H / (bounds.y1 - bounds.y0));
   const ox = (W - k * (bounds.x1 - bounds.x0)) / 2, oy = (H - k * (bounds.y1 - bounds.y0)) / 2;
@@ -236,6 +239,11 @@ function drawMap(s) {
   for (let x = Math.ceil(bounds.x0 / 5) * 5; x <= bounds.x1; x += 5) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke(); }
   for (let y = Math.ceil(bounds.y0 / 5) * 5; y <= bounds.y1; y += 5) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
   document.getElementById("scale").textContent = "grid 5 m · north up";
+  for (const d of s.density || []) {                                                // people/m², 3x3 smoothed
+    const col = d.d >= 4 ? css("--critical") : d.d >= 2 ? css("--attention") : css("--info");
+    g.fillStyle = col + (d.d >= 4 ? "55" : d.d >= 2 ? "40" : "22");
+    g.fillRect(X(d.x), Y(d.y + d.size), k * d.size, k * d.size);
+  }
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 200);
   for (const m of s.moshpits) {
     const col = m.state === "incident" ? css("--critical") : css("--ok");

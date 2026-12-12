@@ -161,7 +161,7 @@ def main() -> None:
         return (rp.follow(args.live, sensors, source) if args.live
                 else rp.replay(ds, ep_id, sensors, source))
 
-    runner = Runner(make_pipeline, make_steps, args.speed, args.loop)
+    runner = Runner(make_pipeline, make_steps, 0.0 if args.live else args.speed, args.loop and not args.live)
     runner.thread.start()
     print(f"episode {episode.episode_id}, sensors {sensors}, source {source}, speed {args.speed}"
           + (f", cues {stage.track_id} (+{args.music_offset_s:.0f} s)" if stage else ""))

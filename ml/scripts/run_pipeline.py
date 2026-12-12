@@ -27,6 +27,8 @@ import statistics
 import sys
 import threading
 import time
+
+import numpy as np
 from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,10 +51,11 @@ from fp_contracts.ml import Box, FrameObs, SensorWindow, StageContext     # noqa
 from festpulse_ml.data.synth import SynthDataset                          # noqa: E402
 from festpulse_ml.data.synth_windows import EPOCH0                        # noqa: E402
 from festpulse_ml.perception.bridge import Perception, Tracker, episode_camera  # noqa: E402
+from festpulse_ml.perception.ground_map import GroundMapper, footprint_bounds  # noqa: E402
 from festpulse_ml.perception.posture import PostureRule                   # noqa: E402
 from festpulse_ml.registry import load as load_analyzer                   # noqa: E402
 
-DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1"
+DEFAULT_ANALYZERS = "lying-persistence@1,asym-motion@1,cyclic-motion@1,density-threshold@1"
 DEFAULT_WEIGHTS = REPO / "ml" / "models" / "fp-person-det" / "0.1.0" / "weights.pt"
 KEEP_S = 15.0                            # longest analyzer window kept per sensor
 STEP_S = 0.5                             # the host calls sensor analyzers at 2 Hz
@@ -156,6 +159,9 @@ class Pipeline:
         self.activity_analyzers = [load_analyzer(r) for r in activities.split(",") if r.strip()]
         self.activities: dict[str, list] = {}
         self.latest: dict[str, FrameObs] = {}
+        self.camera_now: dict = {}
+        self.mapper: GroundMapper | None = None
+        self.grids: deque = deque()
         self.now: float | None = None
         self._requests = itertools.count(1)
         self.cams = {c.sensor_id: c for c in episode.cameras}
@@ -188,6 +194,7 @@ class Pipeline:
             self.next_tick += STEP_S
         start = time.perf_counter()
         cam = episode_camera(self.cams[step.sensor_id], step.line.pose)
+        self.camera_now[step.sensor_id] = cam
         obs = self.perception[step.sensor_id].observe(step, ts, step.line.frame_idx, cam)
         self.perception_ms.append((time.perf_counter() - start) * 1000)
         self.latest[step.sensor_id] = obs
@@ -225,10 +232,26 @@ class Pipeline:
                 self.activities[w.sensor_id] = list(a.analyze(
                     SensorWindow(w.sensor_id, w.zone_id, w.modality, w.camera_height_m,
                                  w.image_size, seen), ctx).activities)
-        for c in self.host.run(now_ms, windows=windows, stages=stages):
+        grids = self._ground_map(now)
+        for c in self.host.run(now_ms, windows=windows, grids=grids, stages=stages):
             self.candidates[(c.analyzer, c.type)] += 1
             self._show(self.flow.candidate(c, now_ms), now)
         self._show(self.flow.tick(now_ms), now)
+
+    def _ground_map(self, now: float) -> dict | None:
+        """The zone's ground-map history (stand-in for central's fusion step)."""
+        if not self.camera_now:
+            return None
+        if self.mapper is None:
+            views = [(c, self.cams[s].width, self.cams[s].height) for s, c in self.camera_now.items()]
+            self.mapper = GroundMapper(self.episode.zone, footprint_bounds(views))
+        coverage = {s: self.mapper.coverage(c, self.cams[s].width, self.cams[s].height)
+                    for s, c in self.camera_now.items()}
+        frames = {s: [f for f in q if f.ts <= now + 1e-6] for s, q in self.frames.items()}
+        self.grids.append(self.mapper.grid(now, frames, coverage))
+        while self.grids and now - self.grids[0].ts > KEEP_S + 5:
+            self.grids.popleft()
+        return {self.episode.zone: list(self.grids)}
 
     def command(self, cmd: str, incident_id: str, user: str = "operator", **args) -> str | None:
         """An operator's command to central (role control); returns the rejection, if any."""
@@ -265,13 +288,23 @@ class Pipeline:
             moshpits = [{"sensor": s, "state": a.state, "conf": a.conf, "x": a.center[0],
                          "y": a.center[1], "r": a.radius_m}
                         for s, acts in self.activities.items() for a in acts if a.kind == "moshpit"]
+            density = []
+            if self.grids:
+                g = self.grids[-1]
+                for (r, c), d in np.ndenumerate(g.density):
+                    if np.isfinite(d) and d >= 1.0:
+                        density.append({"x": g.origin[0] + c * g.cell_m, "y": g.origin[1] + r * g.cell_m,
+                                        "size": g.cell_m, "d": round(float(d), 2)})
             ctx = self.stage(t) if (self.stage and t is not None) else None
             stage = None if ctx is None else {
                 "phase": ctx.phase, "readiness": ctx.readiness, "time_to_drop_s": ctx.time_to_drop_s,
                 "since_drop_s": ctx.since_drop_s, "energy": ctx.energy, "bpm": ctx.bpm}
             return {"t": t, "zone": self.episode.zone, "episode": self.episode.episode_id,
                     "people": people, "cameras": cams, "incidents": incidents, "alerts": alerts,
-                    "moshpits": moshpits, "stage": stage}
+                    "moshpits": moshpits, "stage": stage, "density": density,
+                    "perf": {"frames": len(self.perception_ms),
+                             "perception_ms_p50": round(statistics.median(self.perception_ms[-50:]), 1)
+                             if self.perception_ms else None}}
 
     def _show(self, out, now: float) -> None:
         t = now - EPOCH0
