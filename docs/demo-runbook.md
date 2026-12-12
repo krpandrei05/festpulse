@@ -17,7 +17,7 @@
    ```
    `--site` e obligatoriu: fără el nu apare ambulanța pe ecran. La fiecare Play nou, repornește serverul.
 3. Browser: **http://localhost:8765/** (tema verde e implicită), apoi **F11** pentru ecran complet.
-4. Click pe **Enable sound** (fără click, browserul nu dă sunet).
+4. Click pe **Turn sound on** (fără click, browserul nu dă sunet).
 
 ## Taste în Unity (întâi click în fereastra Game)
 | Tastă | Ce face |
@@ -59,9 +59,10 @@ Pe oricare laptop, cu Unity oprit:
 ```powershell
 ml\.venv\Scripts\python ml/demo/server.py --demo --loop
 ```
-Deschidem tot **http://localhost:8765/** și dăm click pe **Enable sound**. Apare badge-ul **SIMULATION**, așa că spunem deschis: „scenariu simulat”. Bucla durează 90 s:
+Deschidem tot **http://localhost:8765/** și dăm click pe **Turn sound on**. Apare badge-ul **SIMULATION**, așa că spunem deschis: „scenariu simulat”. Bucla durează 90 s:
 - **~0:11:** primul drop, cu „Moshpit risk” crescut. „Sistemul știe din muzică când vine drop-ul.”
-- **Tot timpul:** pit-ul normal e un cerc verde, fără alarmă. „Un moshpit normal nu e un incident.”
+- **Tot timpul:** pit-ul normal e un cerc punctat, cu eticheta „pit”, fără alarmă. „Un moshpit normal nu e un incident.”
+- **0:13–0:40:** după drop, mulțimea se împinge spre gard, în stânga scenei. Pe hartă, petele roz se aprind acolo (de la ~3 la ~4,5 oameni/m²). La **~0:24** vine „Critical density”, nivel **Attention** (banner chihlimbar), cu stewardul cel mai apropiat trimis. Nu devine critic: rămâne sub 5/m². „Sistemul vede presiunea la gard înainte să devină periculoasă și trimite stewardul.” Confirm. Densitatea scade singură după ~0:40.
 - **0:25:** o cădere în mulțime, alerta vine la ~0:31. Confirm.
 - **0:38:** o bătaie, alerta vine la ~0:41. Confirm, apoi Resolve.
 - **0:55:** cineva cade în pit; „pit · incident” la ~0:58, persoana căzută la ~1:01.

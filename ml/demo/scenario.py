@@ -33,8 +33,15 @@ CROWD_FALL_NEAR = (4.5, 32.0)
 FIGHT_T = (38.0, 46.0)
 FIGHT_AT = (4.5, 24.5)
 MIN_GAP_M = 0.33
-BARRIER_BAND_M, BARRIER_D = 3.0, 8.5          # packed against the barrier (not thinned)
-TARGET_PEOPLE = 300
+BARRIER_BAND_M, BARRIER_D = 3.0, 6.0          # packed against the barrier (not thinned)
+TARGET_PEOPLE = 380
+# after the first drop (~11 s) the crowd pushes towards the barrier in one small patch: the people
+# within SURGE_R of a point on the barrier close in on it (most at the middle, none at the edge),
+# slowly and all the same way (under the rule's 0.3 m/s, so no turbulence), and the ground map
+# there climbs from ~3 to ~4.5 /m²: attention, never critical. Then they ease back.
+SURGE_AT, SURGE_R, SURGE_SQUEEZE = (-4.0, 32.6), 6.0, 0.3
+SURGE_T = (13.0, 30.0, 36.0, 46.0)             # start, full, start easing, eased
+SURGE_NEWCOMERS = 60                           # from behind the crowd into the patch
 
 
 DRONE_HEIGHT_M, DRONE_PITCH_DEG, DRONE_VFOV_DEG = 14.0, -50.0, 44.0   # like drone-t1-rgb
@@ -111,6 +118,18 @@ def crowd_spots(rng: np.random.Generator, n: int = TARGET_PEOPLE) -> np.ndarray:
     return np.array(spots)
 
 
+def _surge(t: float) -> float:
+    """How far the push has got: 0 before, 1 at its height, back to 0 once eased (linear)."""
+    t0, t1, t2, t3 = SURGE_T
+    u = 0.0 if t <= t0 else 1.0 if t1 <= t <= t2 else (t - t0) / (t1 - t0) if t < t1 else max(0.0, 1 - (t - t2) / (t3 - t2))
+    return u
+
+
+def _shifted(at: tuple, by: tuple[float, float], u: float) -> tuple:
+    x, y, *rest = at
+    return (x + by[0] * u, y + by[1] * u, *rest)                 # the sway goes on, shifted
+
+
 def write_demo(root: Path, seed: int = 7) -> tuple[Path, str]:
     cam = drone_camera()
     rng = np.random.default_rng(seed)
@@ -147,6 +166,23 @@ def write_demo(root: Path, seed: int = 7) -> tuple[Path, str]:
         return f
     people[400] = brawler(FIGHT_AT[0] - 0.4, FIGHT_AT[1], 0.0)
     people[401] = brawler(FIGHT_AT[0] + 0.4, FIGHT_AT[1], 2.0)
+
+    # the push towards the barrier (not the faller: he falls where he stands)
+    for k, (x, y) in enumerate(spots):
+        d = math.dist((x, y), SURGE_AT)
+        if d < SURGE_R and 1000 + k != faller and math.dist((x, y), PIT) > PIT_RING_R + 0.5:
+            k_in = SURGE_SQUEEZE * (1 - d / SURGE_R)
+            by = ((SURGE_AT[0] - x) * k_in, (SURGE_AT[1] - y) * k_in)
+            people[1000 + k] = (lambda move, by: lambda t: _shifted(move(t), by, _surge(t)))(people[1000 + k], by)
+
+    # people from behind the crowd press forward into the patch: their own ids, 600..
+    slots = [(SURGE_AT[0] + dx + rng.uniform(-.12, .12), SURGE_AT[1] + dy + rng.uniform(-.12, .12))
+             for dx in np.arange(-2.4, 2.41, 0.48) for dy in np.arange(-1.6, 1.61, 0.48)]
+    slots = [q for q in slots if math.dist(q, PIT) > PIT_RING_R + 0.5 and q[1] < AREA[3]][:SURGE_NEWCOMERS]
+    for i, (tx, ty) in enumerate(slots):
+        hx, hy = rng.uniform(-6.0, -1.5), AREA[1] - 0.5 - rng.uniform(0.0, 2.0)   # just behind the crowd
+        sway = (lambda x, y, ph: lambda t: (x + 0.06 * math.sin(4 * t + ph), y, "upright"))(hx, hy, rng.uniform(0, 6.3))
+        people[600 + i] = (lambda move, by: lambda t: _shifted(move(t), by, _surge(t)))(sway, (tx - hx, ty - hy))
 
     pit_ids = list(range(200, 200 + RUNNERS))
     events = [

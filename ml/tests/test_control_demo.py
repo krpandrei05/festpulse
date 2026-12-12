@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "ml"), str(ROOT / "ml" / "scripts")]
 
 import run_pipeline as rp                                        # noqa: E402
-from demo.scenario import CROWD_FALL_T, FIGHT_T, PIT_FALL_T, write_demo  # noqa: E402
+from demo.scenario import CROWD_FALL_T, FIGHT_T, PIT_FALL_T, SURGE_T, write_demo  # noqa: E402
 from demo.site import DemoSite                                   # noqa: E402
 from demo.stage import CueStage                                  # noqa: E402
 
@@ -60,23 +60,35 @@ def test_the_demo_shows_a_normal_pit_that_turns_into_an_incident_after_someone_g
     assert all(v == ["incident"] for t, v in states.items() if PIT_FALL_T + 5 <= t)
 
 
-def test_the_demo_raises_both_falls_the_fight_and_nothing_else(demo):
+def test_the_demo_raises_the_barrier_push_both_falls_the_fight_and_nothing_else(demo):
     p, _ = demo
     first = {}
     for i in sorted(p.snapshot()["incidents"], key=lambda i: i["t_first"]):
         first.setdefault(i["type"], []).append(i["t_first"])
-    assert sorted(first) == ["fallen_person", "fight"] and len(first["fallen_person"]) == 2
+    assert sorted(first) == ["critical_density", "fallen_person", "fight"]
+    assert len(first["fallen_person"]) == 2 and len(first["critical_density"]) == 1
+    # one at a time: push (after the drop at ~11 s), fall, fight, fall in the pit
+    assert SURGE_T[0] < first["critical_density"][0] < first["fallen_person"][0] - 4
     assert CROWD_FALL_T + 5 <= first["fallen_person"][0] <= CROWD_FALL_T + 8
     assert PIT_FALL_T + 5 <= first["fallen_person"][1] <= PIT_FALL_T + 8
     assert FIGHT_T[0] + 1 <= first["fight"][0] <= FIGHT_T[0] + 6
-    assert not any(t == "critical_density" for (_, t) in p.candidates)      # a sparse crowd
+    density = next(i for i in p.snapshot()["incidents"] if i["type"] == "critical_density")
+    assert density["level"] == "attention"                   # never critical: under 5 /m²
+
+
+def test_the_push_climbs_to_attention_density_at_the_barrier_and_never_to_critical(demo):
+    _, timeline = demo
+    peak = {round(s["t"]): max((d["d"] for d in s["density"]), default=0) for s in timeline if s["t"] is not None}
+    assert max(v for t, v in peak.items() if t < SURGE_T[0]) < 3.6         # ~3 before the drop's push
+    assert 4.0 <= max(peak.values()) < 5.0                               # attention, not critical
+    assert any(v >= 4.0 for t, v in peak.items() if SURGE_T[1] <= t <= SURGE_T[2])
 
 
 def test_the_snapshot_has_people_down_and_the_stage(demo):
     p, _ = demo
     s = p.snapshot()
-    assert 280 <= len(s["people"]) <= 340 and sum(x["down"] for x in s["people"]) == 2
-    assert max(d["d"] for d in s["density"]) < 4                 # dense, but no density alarm
+    assert 380 <= len(s["people"]) <= 460 and sum(x["down"] for x in s["people"]) == 2
+    assert max(d["d"] for d in s["density"]) < 4                 # the push has eased off by the end
     assert s["stage"]["bpm"] == pytest.approx(131.3)
     json.dumps(s)                                                # plain JSON for the websocket
 
@@ -137,10 +149,10 @@ def test_the_server_serves_the_page_and_relays_commands(tmp_path):
             task.cancel()
 
     state, result = asyncio.run(main())
-    assert state["type"] == "state" and len(state["incidents"]) == 3
+    assert state["type"] == "state" and len(state["incidents"]) == 4     # push, two falls, fight
     assert state["simulation"] and state["clock"].startswith("23:31:") and state["site"]["exits"]
     teams = [i["responder"]["team"] for i in state["incidents"]]
-    assert len(set(teams)) == 3                                  # one team per incident
+    assert len(set(teams)) == 4                                  # one team per incident (steward on the push)
     assert result["error"] is None and result["request"]["cmd"] == "confirm"
 
 
