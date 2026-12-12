@@ -53,3 +53,12 @@ sensors:
     image: [1280, 720]
     vfov_deg: 44
     mount: {position: [241.5, 283.9, 14.0], heading_deg: 253, pitch_deg: -50}
+  # Patrols a loop over the back of the main stage pit (sim/: BuildSite.Drones); no fixed mount.
+  - id: drone-t2-rgb
+    kind: free
+    drone: drone-t2
+    modality: rgb
+    model: yolo11n
+    fps: 5
+    image: [1280, 720]
+    vfov_deg: 50

@@ -82,6 +82,7 @@ namespace FestPulse.Sim.EditorTools
             Surroundings(world, osm, decor);
             var cameras = Cameras(world, sensors);
             var crowd = Crowd(mainStage);
+            Drones(mainStage, sensors);
             LiveDemo(crowd, mainStage, sensors);
             Overview(mainStage);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -553,6 +554,90 @@ namespace FestPulse.Sim.EditorTools
             return count;
         }
 
+        /// <summary>
+        /// The drones over the main stage. drone-t1 hovers at its camera (built in Cameras) and only
+        /// gets a body; drone-t2 patrols over the back of the crowd with a camera looking toward the
+        /// stage; two more fly higher, for show. All stay above drone-t1's view and block no rays.
+        /// </summary>
+        static void Drones(Transform stage, List<SensorConfig> sensors)
+        {
+            var root = new GameObject("Drones").transform;
+            var facingStage = stage.rotation * Quaternion.Euler(0, 180, 0);
+
+            var hover = sensors.First(s => s.Id == "drone-t1-rgb").Mount;
+            var at = SiteFrame.ToUnity(hover.Position[0], hover.Position[1], hover.Position[2]);
+            Drone(root, "drone-t1", at, Quaternion.Euler(0, (float)hover.HeadingDeg, 0));
+
+            var sensor = sensors.First(s => s.Id == "drone-t2-rgb");
+            var patrol = Drone(root, "drone-t2", stage.TransformPoint(0, 16, 58), facingStage);
+            Loop(patrol, stage, new Vector2(20, 6), 2f, 0.6f);
+            var camera = new GameObject(sensor.Id).AddComponent<Camera>();
+            camera.gameObject.AddComponent<HDAdditionalCameraData>().volumeLayerMask = 1 | (1 << InfraredLayer);
+            camera.transform.SetParent(patrol.transform, false);
+            camera.transform.localRotation = Quaternion.Euler(PatrolPitchDeg, 0, 0);
+            camera.fieldOfView = (float)sensor.VfovDeg;
+            camera.farClipPlane = 1500f;
+            camera.enabled = false;  // the recorder turns it on
+
+            Loop(Drone(root, "drone-t3", stage.TransformPoint(0, 19, 40), facingStage), stage, new Vector2(30, 16), 3.5f, 0f);
+            Loop(Drone(root, "drone-t4", stage.TransformPoint(0, 22, 36), facingStage), stage, new Vector2(16, 24), 3f, 0.3f);
+        }
+
+        const float PatrolPitchDeg = 52f;  // below the horizon
+
+        static void Loop(DronePatrol drone, Transform stage, Vector2 radii, float speed, float phase)
+        {
+            drone.Centre = drone.transform.position;
+            drone.Radii = radii;
+            drone.AxisYawDeg = stage.eulerAngles.y;
+            drone.Speed = speed;
+            drone.Phase = phase;
+            drone.transform.position = drone.At(0f);
+        }
+
+        /// <summary>A quadcopter about 2.4 m across whose belly is 0.3 m above `at`.</summary>
+        static DronePatrol Drone(Transform parent, string name, Vector3 at, Quaternion heading)
+        {
+            var drone = new GameObject(name).AddComponent<DronePatrol>();
+            drone.transform.SetParent(parent, false);
+            drone.transform.SetPositionAndRotation(at, heading);
+            var red = SiteMaterials.Screen("DroneLightRed", new Color(1f, 0.08f, 0.05f));
+            var green = SiteMaterials.Screen("DroneLightGreen", new Color(0.1f, 1f, 0.2f));
+
+            var b = new MeshBatch();
+            const float deck = 0.55f;  // height of the arms above the camera point
+            b.Box(_white, new Vector3(0, deck, 0), new Vector3(0.6f, 0.2f, 0.8f));
+            b.Box(_dark, new Vector3(0, deck + 0.14f, 0), new Vector3(0.36f, 0.1f, 0.44f));
+            b.Box(_dark, new Vector3(0, deck - 0.18f, 0.22f), new Vector3(0.22f, 0.16f, 0.22f));  // gimbal
+            foreach (var x in new[] { -0.28f, 0.28f }) b.Beam(_dark, new Vector3(x, deck - 0.25f, -0.35f), new Vector3(x, deck - 0.25f, 0.35f), 0.05f);
+            var motors = new[] { new Vector3(-0.8f, deck, 0.8f), new Vector3(0.8f, deck, 0.8f), new Vector3(-0.8f, deck, -0.8f), new Vector3(0.8f, deck, -0.8f) };
+            foreach (var m in motors)
+            {
+                b.Beam(_dark, new Vector3(0, deck, 0), m, 0.09f);
+                b.Cylinder(_dark, m - Vector3.up * 0.06f, 0.1f, 0.18f);
+                b.Box(m.z > 0 ? green : red, m - Vector3.up * 0.12f, new Vector3(0.16f, 0.1f, 0.16f));
+            }
+            Movable(b.Emit(drone.transform, "Body", false));
+
+            drone.Rotors = motors.Select((m, i) =>
+            {
+                var rotor = new GameObject($"Rotor{i}").transform;
+                rotor.SetParent(drone.transform, false);
+                rotor.localPosition = m + Vector3.up * 0.15f;
+                rotor.localRotation = Quaternion.Euler(0, 45f * i, 0);
+                b.Box(_barrier, Vector3.zero, new Vector3(0.85f, 0.015f, 0.08f));
+                b.Box(_barrier, Vector3.zero, new Vector3(0.08f, 0.015f, 0.85f));
+                Movable(b.Emit(rotor, "Blades", false));
+                return rotor;
+            }).ToArray();
+            return drone;
+        }
+
+        static void Movable(GameObject root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = false;
+        }
+
         /// <summary>The demo crowd, between the main stage and front of house. A large crowd comes later.</summary>
         static CrowdSpawner Crowd(Transform stage)
         {
@@ -621,10 +706,10 @@ namespace FestPulse.Sim.EditorTools
             recorder.Crowd = crowd;
             recorder.Zone = _site.ZoneAt(SiteFrame.ToSite(spot).x, SiteFrame.ToSite(spot).y);
             // The drone first: the control screen shows the first camera, and it is the one that sees the fall.
-            recorder.Cameras = new[] { "drone-t1-rgb", "cam-foh-1" }.Select(id => new CaptureCamera
+            recorder.Cameras = new[] { "drone-t1-rgb", "cam-foh-1", "drone-t2-rgb" }.Select(id => new CaptureCamera
             {
                 SensorId = id,
-                Kind = sensors.First(s => s.Id == id).Kind,
+                Kind = sensors.First(s => s.Id == id).Kind == "free" ? "drone" : sensors.First(s => s.Id == id).Kind,
                 Camera = GameObject.Find(id).GetComponent<Camera>(),
             }).ToList();
             if (AssetDatabase.LoadAssetAtPath<AnimationClip>(MixamoImport.FallClip) == null)

@@ -229,7 +229,8 @@ namespace FestPulse.Sim.Runtime
                     SensorId = c.SensorId, Kind = c.Kind, Modality = "rgb", Width = Width, Height = Height,
                     Intrinsics = new IntrinsicsInfo { Fx = spec.Fx, Fy = spec.Fy, Cx = spec.Cx, Cy = spec.Cy },
                     HeightM = c.Camera.transform.position.y,
-                    StaticPose = new SitePose  // no camera moves in this episode
+                    // A patrolling drone moves: every label line carries its pose instead.
+                    StaticPose = c.Camera.GetComponentInParent<DronePatrol>() is DronePatrol d && d.Flies ? null : new SitePose
                     {
                         Position = new[] { site.x, site.y, site.z },
                         Rotation = SiteFrame.CameraRotation(c.Camera.transform.rotation),
