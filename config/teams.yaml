@@ -1,0 +1,10 @@
+# Response teams (docs/architecture.md section 5). zones: ids from config/site.yaml, "*" = every zone.
+# The zone ids are provisional until config/site.yaml exists (ticket A3).
+teams:
+  - {id: medic-1, role: medic, name: Medics 1, zones: [main-golden, gate-main]}
+  - {id: medic-2, role: medic, name: Medics 2, zones: [main-front]}
+  - {id: security-1, role: security, name: Security 1, zones: [main-front, main-golden]}
+  - {id: security-2, role: security, name: Security 2, zones: [gate-main]}
+  - {id: steward-1, role: steward, name: Stewards 1, zones: [main-front, main-golden]}
+  - {id: steward-2, role: steward, name: Stewards 2, zones: [gate-main]}
+  - {id: fire-1, role: fire, name: Fire crew, zones: ["*"]}

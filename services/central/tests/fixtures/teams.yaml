@@ -1,0 +1,5 @@
+teams:
+  - {id: medic-1, role: medic, name: Medics 1, zones: [main-golden, gate-main]}
+  - {id: medic-2, role: medic, name: Medics 2, zones: [main-front]}
+  - {id: security-1, role: security, name: Security 1, zones: [main-front, main-golden]}
+  - {id: steward-1, role: steward, name: Stewards 1, zones: [main-front, main-golden]}
