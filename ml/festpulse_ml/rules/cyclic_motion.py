@@ -16,7 +16,7 @@ import numpy as np
 
 from fp_contracts.ml import ActivityOut, AnalysisOut, SensorWindow, StageContext
 from festpulse_ml.rules.asym_motion import flight_groups
-from festpulse_ml.rules.tracks import Flat, Series, clusters, series, trailing_down, window_end
+from festpulse_ml.rules.tracks import Flat, Series, agitated, clusters, series, trailing_down, window_end
 
 
 def _turning_and_reversals(members: list[Series], centre: np.ndarray,
@@ -54,8 +54,10 @@ class CyclicMotion:
                  link_m: float = 4.0, min_pit: int = 5, cyclic_min: float = 0.5,
                  down_s: float = 3.0, max_gap_s: float = 1.5, after_drop_s: float = 60.0,
                  flight_recent_s: float = 2.0, flight_speed: float = 2.5, flight_min: int = 3,
-                 flight_cos: float = 0.7, flight_frac: float = 0.6):
+                 flight_cos: float = 0.7, flight_frac: float = 0.6,
+                 min_spread_m: float = 0.6, above_crowd: float = 2.0, crowd_m: float = 8.0):
         self.agitated_speed = agitated_speed
+        self.min_spread_m, self.above_crowd, self.crowd_m = min_spread_m, above_crowd, crowd_m
         self.max_straightness = max_straightness
         self.link_m = link_m
         self.min_pit = min_pit
@@ -70,11 +72,11 @@ class CyclicMotion:
         if end is None:
             return AnalysisOut([], [])
         tracks = series(window)
-        agitated = [s for s in tracks.values() if s.span_s >= 0.3 * self.window_s
-                    and s.speed >= self.agitated_speed and s.straightness <= self.max_straightness]
-        if len(agitated) < self.min_pit:
+        moving = agitated(tracks, 0.3 * self.window_s, self.agitated_speed, self.max_straightness,
+                          self.min_spread_m, self.above_crowd, self.crowd_m)
+        if len(moving) < self.min_pit:
             return AnalysisOut([], [])
-        centres = np.array([s.mean_xy for s in agitated])
+        centres = np.array([s.mean_xy for s in moving])
         flat = Flat(tracks)
         flight = flight_groups(tracks, end, *self.flight)
         down_for = {t: d[0] for t, s in tracks.items()
@@ -83,7 +85,7 @@ class CyclicMotion:
         for group in clusters(centres, self.link_m):
             if len(group) < self.min_pit:
                 continue
-            members = [agitated[i] for i in group]
+            members = [moving[i] for i in group]
             centre = np.concatenate([s.xy for s in members]).mean(axis=0)
             dist = np.concatenate([np.linalg.norm(s.xy - centre, axis=1) for s in members])
             radius = float(np.percentile(dist, 80)) + 1.0
