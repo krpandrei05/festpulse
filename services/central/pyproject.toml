@@ -1,0 +1,21 @@
+[project]
+name = "fp-central"
+version = "0.1.0"
+description = "FestPulse central node: analyzer hosting, incident flow and audit log"
+requires-python = ">=3.11"
+# fp-contracts and festpulse-ml are local packages: install them first
+#   pip install -e contracts/python -e ml -e services/central[dev]
+dependencies = ["fp-contracts", "festpulse-ml", "numpy", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["fp_central*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

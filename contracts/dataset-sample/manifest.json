@@ -1,0 +1,36 @@
+{
+  "label_schema": 1,
+  "dataset": "fp-synth-sample",
+  "created": "2026-12-12T10:48:55Z",
+  "sim_git_sha": "3bcb2c8cac129d247a6f8c7dad5dfcf3c04c71cc",
+  "generator_config": {
+    "scene": "SliceBeach",
+    "crowd_seed": 1,
+    "crowd_count": 30,
+    "dancing_share": 0.7,
+    "idle_share": 0.2,
+    "warmup_s": 3.0,
+    "site_origin": "Unity world origin; geo_origin is fixed in ticket A3 (config/site.yaml)",
+    "bbox": "bounds: extent of the posed skinned mesh projected to the image, clipped; occlusion ignored",
+    "visible_frac": "share of the 17 keypoints inside the image and not occluded (no mask pass yet)",
+    "occlusion": "raycast against other people's capsules and the world; self-occlusion not modelled",
+    "face_keypoints": "head-bone offsets measured on one avatar (Rocketbox has no face bones)"
+  },
+  "classes": [
+    "person",
+    "person_down"
+  ],
+  "keypoint_format": "coco17",
+  "splits": {
+    "train": [
+      "ep-0001"
+    ],
+    "val": [],
+    "test": []
+  },
+  "test_holdout": {
+    "zones": [],
+    "time_of_day": [],
+    "camera_height_m": []
+  }
+}

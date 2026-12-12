@@ -1,0 +1,42 @@
+# Levels, alerted roles and recommended actions per incident type (docs/architecture.md
+# sections 5 and 7.6). The system never proposes an action that is not listed here (DD §3.5).
+# alert_roles are alerted when control confirms, together with the roles of the actions;
+# a dispatched team is alerted at dispatch. {zone} in a text is the incident's zone.
+incident_types:
+  fallen_person:
+    title: Fallen person
+    level: critical
+    levels:
+      critical: {}
+  fight:
+    title: Fight
+    level: critical
+    levels:
+      critical: {}
+  smoke_fire:
+    title: Smoke or fire
+    level: critical
+    levels:
+      critical: {actions: [pause_show, pa_announcement]}
+  critical_density:
+    title: Critical density
+    level: attention   # the density rule raises it to critical
+    levels:
+      attention: {alert_roles: [steward], actions: [open_gate]}
+      critical: {alert_roles: [steward, security], actions: [pause_show, pa_announcement, open_gate]}
+  intrusion:
+    title: Restricted zone intrusion
+    level: attention
+    levels:
+      attention: {alert_roles: [security]}
+
+actions:
+  pause_show:
+    role: stage_manager
+    text: "Critical risk at {zone}. Recommendation: pause show."
+  pa_announcement:
+    role: announcer
+    text: "Read the calm-crowd announcement for {zone}."
+  open_gate:
+    role: staff
+    text: "Open the nearest gate to relieve {zone}."

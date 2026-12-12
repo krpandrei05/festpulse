@@ -33,7 +33,7 @@ _Avoid_: Alarm, notification, event
 ### Site and teams
 
 **Zone**:
-A part of the festival site (a stage's front, the food court, a gate, the beach) with its own responsible teams. An incident belongs to the zone where it happens, and its alerts reach that zone's teams first.
+A part of the festival site (a stage's front, the food court, a gate) with its own responsible teams. An incident belongs to the zone where it happens, and its alerts reach that zone's teams first.
 _Avoid_: Area, sector, region
 
 **Edge node**:

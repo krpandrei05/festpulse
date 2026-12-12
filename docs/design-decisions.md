@@ -46,8 +46,8 @@ An **orchestrator of drones and cameras** (fixed cameras, tethered drones, free-
 - **Realism check (Fri 11 Dec, evening):** the first frame rendered by the simulator goes through a pretrained `yolo11n`. If recall is poor, we change the characters and the randomization, not the engine.
 - **Assets and packages are free (decided 11 Dec).** We pay only if no free solution exists.
 - **Render pipeline (decided 11 Dec): HDRP for the simulator** (physical lights, volumetric fog for stage smoke and light beams at night). HDRP does not build for Android, so the apps live in a separate URP project. See `docs/adr/0003-hdrp-simulator-urp-apps.md`.
-- **The world:** a festival inspired by **Beach, Please!** (the beach at Costinești, stages, entrances, bars, fences, the FOH/sound tower), without official logos.
-- **The whole festival is modelled (decided 11 Dec),** not only the main stage: all stages, the food court, bars, entrances, the beach. Drones patrol and sensors detect across the whole site.
+- **The world:** a festival inspired by **Beach, Please!** (the NIBIRU site in Costinești: stages, entrances, bars, fences, the FOH/sound tower), without official logos. **Despite the name, the festival grounds are a field of bare earth, not sand; no part of the perimeter is on the beach or by the sea (corrected 12 Dec).**
+- **The whole festival is modelled (decided 11 Dec),** not only the main stage: all stages, the food court, bars, entrances. Drones patrol and sensors detect across the whole site.
 - **Site reference (checked 11 Dec):**
   - The festival is held at **NIBIRU**, an events resort in Costinești, on the Black Sea shore. **Beach, Please! 2026 ran 5 days, 8–12 July;** after it, the same site runs as the NIBIRU resort until the end of summer, with a slightly different layout. **We model only the Beach, Please! layout,** not the NIBIRU season.
   - **Second reference:** NIBIRU's own interactive map (nibiru.net/en/map, on an OpenStreetMap base) lists ~180 points with coordinates: 2 access gates, Nibiru Arena (43.9635, 28.6430), the Nibiru Central Stage (43.9650, 28.6462), medical points, WC, bars, 2 car parks. It shows the NIBIRU season, so it is used only for permanent structures that also appear on the Beach, Please! map.
@@ -57,7 +57,7 @@ An **orchestrator of drones and cameras** (fixed cameras, tethered drones, free-
   - No zonal urban plan (PUZ) for the site was found online.
   - **NIBIRU Arena is part of Beach, Please! (decided 11 Dec).** It is the festival's third stage (DJ sets, ~20:00 to ~04:00; Euronews timetable for 8 July 2026) and the large dark building with screens near the beach on the official map. Attractions of the NIBIRU season (amusement park, planet museum, Space Theater, possibly the Central Stage) are left out unless they appear on the Beach, Please! map.
 - **How faithful the copy is (decided 11 Dec).** Sources, in order: the OpenStreetMap outline, the official 2026 festival map for zones, and NIBIRU map coordinates only for permanent structures that the festival map also shows.
-  - **Faithful:** the terrain outline; the positions of stages, gates, bars, medical points and WC; the beach and the sea; fences, the road, the railway and the car park. These matter for calibration, routes, density and drone orchestration.
+  - **Faithful:** the terrain outline; the positions of stages, gates, bars, medical points and WC; fences, the road, the railway and the car park. These matter for calibration, routes, density and drone orchestration.
   - **Approximate:** buildings as simple shapes (stage, tent, stand, hall), with good stage lighting at night.
   - **Left out:** logos, sponsor and vendor names (principle: no official logos).
   - **Visual detail goes where the demo cameras look:** the main stage and the pit.
