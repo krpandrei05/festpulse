@@ -1,12 +1,17 @@
 """Ground-point tracking (ids for the motion rules) and ByteTrack handing on detections."""
 
-import numpy as np
-from fp_contracts.ml import Box
+import sys
+from pathlib import Path
 
-from demo.scenario import drone_camera
-from festpulse_ml.perception.bridge import Tracker
-from festpulse_ml.perception.camera import Camera
-from festpulse_ml.perception.ground_tracker import GroundTracker
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # ml/, for demo.scenario
+
+import numpy as np  # noqa: E402
+from fp_contracts.ml import Box  # noqa: E402
+
+from demo.scenario import drone_camera  # noqa: E402
+from festpulse_ml.perception.bridge import Tracker  # noqa: E402
+from festpulse_ml.perception.camera import Camera  # noqa: E402
+from festpulse_ml.perception.ground_tracker import GroundTracker  # noqa: E402
 
 C = drone_camera()
 CAM = Camera.from_pose(C["intrinsics"], C["position"], C["rotation"])

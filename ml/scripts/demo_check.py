@@ -76,13 +76,13 @@ def event_place(ds: SynthDataset, ep, event) -> tuple[float, float] | None:
 def run_episode(ds: SynthDataset, episode_id: str, source: str = "images",
                 analyzers: str = LIVE_ANALYZERS, weights: Path = rp.DEFAULT_WEIGHTS,
                 imgsz: int | None = None, jitter_px: float = 0.0, miss: float = 0.0,
-                seed: int = 0, tracker: str = "ground") -> rp.Pipeline:
+                seed: int = 0, tracker: str = "ground", cache_dir: Path | None = None) -> rp.Pipeline:
     ep = ds.episode(episode_id)
     sensors = [c.sensor_id for c in ep.cameras]
     if source == "labels":
         detectors = {s: noisy(rp.label_detector(), jitter_px, miss, seed) for s in sensors}
     else:
-        detectors = {c.sensor_id: rp.image_detector(weights, imgsz or (1280 if c.kind == "drone" else 640))
+        detectors = {c.sensor_id: image_detectors(ds, episode_id, c, weights, imgsz, cache_dir)
                      for c in ep.cameras}
     p = rp.Pipeline(ep, detectors, analyzers, None, PostureRule(), echo=lambda s: None,
                     activities="cyclic-motion@1", tracker=tracker)
@@ -90,6 +90,14 @@ def run_episode(ds: SynthDataset, episode_id: str, source: str = "images",
         p.feed(step)
     p.finish()
     return p
+
+
+def image_detectors(ds: SynthDataset, episode_id: str, cam, weights: Path, imgsz: int | None,
+                    cache_dir: Path | None):
+    """The live server's detector for one camera (1280 for kind "drone", 640 otherwise),
+    read from the detection cache when one is given."""
+    size = imgsz or (1280 if cam.kind == "drone" else 640)
+    return rp.image_detector(weights, size, cache_dir, ds.root / "episodes" / episode_id, cam.sensor_id)
 
 
 def noisy(detect, jitter_px: float, miss: float, seed: int):
@@ -168,6 +176,8 @@ def main() -> None:
     p.add_argument("--analyzers", default=LIVE_ANALYZERS)
     p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
     p.add_argument("--imgsz", type=int, help="force one input size (default: as server.py --live)")
+    p.add_argument("--detections-cache", type=Path,
+                   help="folder of saved detections: the detector runs once per recording and camera")
     p.add_argument("--jitter-px", type=float, default=0.0, help="labels source: box edge noise, px")
     p.add_argument("--miss", type=float, default=0.0, help="labels source: share of boxes dropped")
     p.add_argument("--tracker", choices=("bytetrack", "ground"), default="ground")
@@ -190,7 +200,8 @@ def main() -> None:
             for ds, e in episodes(Path(path)):
                 started = time.monotonic()
                 pipe = run_episode(ds, e, args.source, args.analyzers, args.weights, args.imgsz,
-                                   args.jitter_px, args.miss, tracker=args.tracker)
+                                   args.jitter_px, args.miss, tracker=args.tracker,
+                                   cache_dir=args.detections_cache)
                 r = score(ds, e, pipe, args.fall_s, args.fight_s, args.near_m)
                 results.append(r)
                 lat = lambda xs: " ".join("–" if l is None else f"{l:g}s" for _, l in xs) or "none"  # noqa: E731
