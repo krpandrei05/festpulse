@@ -35,8 +35,10 @@ On Kaggle (GPU T4 x2, Internet on, secret `GITHUB_TOKEN` attached): upload a not
 | `lying-persistence@1` | fallen person | down (`person_down`, or a horizontal torso from close-camera keypoints) and still for ≥ 5 s |
 | `asym-motion@1` | fight | 2–4 nearby tracks moving fast back and forth with few agitated around; or ≥ 3 tracks running away from one point (`evidence.flight = 1`) |
 | `cyclic-motion@1` | moshpit (activity) | ≥ 5 agitated tracks: `normal` if circular or repeating, `incident` if someone is down ≥ 3 s inside or people flee from a point inside |
+| `intrusion-polygon@1` | intrusion | a track's ground point inside a restricted polygon; one candidate per track |
+| `density-threshold@1` | critical density (zone analyzer) | cells ≥ 4 people/m²: attention; ≥ 5 for 10 s, or counter-flow or turbulent motion held for 3 s: critical (`evidence.level` = 2 or 3) |
 
-Thresholds are constructor parameters: `load("lying-persistence@1", min_down_s=8.0)`. To add an analyzer, add one line to `ENTRIES` in `festpulse_ml/registry.py`.
+Thresholds are constructor parameters: `load("lying-persistence@1", min_down_s=8.0)`. `intrusion-polygon@1` needs the `restricted_areas` polygons from the host, `load("intrusion-polygon@1", areas=[...])`; without them (or with a polygon of fewer than 3 vertices) `load` raises `ValueError`, so it cannot be loaded through `load_many`. `density-threshold@1` also has `map_level(people_per_m2)` (`None`, `info` from 2, `attention` from 4) for central's density map. To add an analyzer, add one line to `ENTRIES` in `festpulse_ml/registry.py`.
 
 ## Evaluating analyzers (S5, gate G3)
 
