@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "ts": 1765564825000,
+  "mission_id": "mis-01JF8Z6K3M4N5P6Q7R8S9T0V1E",
+  "kind": "beacon",
+  "incident_id": "inc-01JF8Z6K3M4N5P6Q7R8S9T0V1B",
+  "zone": "main-front",
+  "drone_id": "drone-f2",
+  "target": [312.4, 188.2],
+  "alt_m": 30.0,
+  "path": [[200.0, 90.0, 40.0], [312.4, 188.2, 30.0]],
+  "eta_s": 22.0,
+  "needs_approval": true,
+  "state": "proposed",
+  "approved_by": null,
+  "replaces": null
+}

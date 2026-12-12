@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": 1765564800000,
+  "plan_k": 2,
+  "assignments": {
+    "drone-f1": ["route-north"],
+    "drone-f2": ["route-south"]
+  },
+  "gaps": []
+}

@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": 1765564831000,
+  "median_m": 1.4,
+  "p90_m": 2.9,
+  "matched": 412,
+  "incident_errors": {
+    "inc-01JF8Z6K3M4N5P6Q7R8S9T0V1B": 0.8
+  }
+}

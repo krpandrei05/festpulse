@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ts": 1765564818000,
+  "candidate_id": "cand-01JF8Z6K3M4N5P6Q7R8S9T0V1A",
+  "sensor_id": "cam-foh-1",
+  "zone": "main-front",
+  "type": "fallen_person",
+  "conf": 0.71,
+  "ground": [312.4, 188.2],
+  "sigma_m": 1.2,
+  "track_ids": [412],
+  "analyzer": "lying-persistence@1",
+  "method": "rule",
+  "evidence": {
+    "down_for_s": 6.2,
+    "motion_around": 0.8
+  }
+}

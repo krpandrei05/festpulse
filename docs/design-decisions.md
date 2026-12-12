@@ -189,7 +189,7 @@ All roles may appear in the demo.
 
 **Fight fallback (decided 11 Dec)**
 - **The rule:** asymmetric motion on tracks. High motion energy concentrated on 2–4 tracks that is not cyclic (unlike a moshpit), plus outward flight from a point.
-- **Deadline: Sat 12 Dec, 18:00.** If the fight model does not beat this rule on unseen scenarios by then, the demo uses the rule and presents it openly as a rule.
+- **Deadline: gate G3 in `docs/plan.md`** (first set to Sat 12 Dec, 18:00; moved in Phase 3 because the tickets came later). If the fight model does not beat this rule on unseen scenarios by then, the demo uses the rule and presents it openly as a rule.
  
 ## 9. Stage awareness (stage audio) – decided 11 Dec
 **Andrei's idea:** the central system is connected to the sound of each stage and knows when maximum attention is needed.
@@ -233,6 +233,7 @@ All roles may appear in the demo.
    - **Measured, not claimed:** for each edge model we report parameters, GFLOPs and ms/frame. Without real Jetson hardware, we limit the edge process on the laptop and state the published Jetson figures as a reference, labelled as such.
    - **Edge budget (decided 11 Dec):**
      - **target in the product:** 10 fps per camera, one nano/small detector under 10M parameters, 640 input. Published reference: YOLO11n with TensorRT FP16 runs at ~5 ms on Orin Nano in controlled benchmarks; users report 7–14 ms in practice;
+     - **drone sensors, provisional (Phase 3):** 1280 input (or 2×2 tiling) instead of 640. G0 on VisDrone val: pretrained `yolo11n` finds 6.8% of people at 640 and 21.6% at 1280 (AP50 0.168 → 0.385) for 4× the GFLOPs (`docs/results.md`). Final after the VisDrone fine-tune is evaluated at both sizes;
      - **in the demo:** 5 fps per camera on the laptop;
      - **drone compute sits at the ground station,** for both free-flying and tethered drones. See `docs/adr/0002-drone-edge-compute-at-ground-station.md`.
 5. **The boundary between the two of us:** the teammate delivers Python modules with fixed inputs and outputs; Andrei wraps them in the edge and central services.

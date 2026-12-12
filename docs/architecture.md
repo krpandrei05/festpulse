@@ -2,7 +2,7 @@
 
 Phase 1 output, written 11 Dec 2026. Product decisions live in `docs/design-decisions.md`; terms are defined in `CONTEXT.md`; this file says **how the pieces fit and what they exchange**. Section numbers like "DD §7" point to the decisions doc.
 
-**Goal of this document:** Andrei (A) and the teammate (T) can work separately without blocking each other. Everything in sections 7, 11 and 12 is the **v1 contract**: change it only through the process in section 13.
+**Goal of this document:** Andrei (A) and Solomon (S), the teammate, can work separately without blocking each other. Everything in sections 7, 11 and 12 is the **v1 contract**: change it only through the process in section 13.
 
 ---
 
@@ -15,7 +15,7 @@ Phase 1 output, written 11 Dec 2026. Product decisions live in `docs/design-deci
 - Stage context per stage: time to drop, readiness level, flow forecast.
 - Drone orchestration: patrol, missions with pilot approval, battery rotation, preventive positioning.
 - Control (desktop) and Field (Android/Windows) apps that read only the festival system, never the simulator.
-- Simulator data mode: labelled training data for T.
+- Simulator data mode: labelled training data for S.
 
 **Non-functional**
 - Demo on one laptop (RTX 4070, 8 GB VRAM, 32 GB RAM), offline, no venue network (DD §4).
@@ -62,15 +62,15 @@ Every arrow is an MQTT topic on one broker, except edge → inference (HTTP, lap
 | Component | Owner | Tech | Runs | Instances (demo) |
 |---|---|---|---|---|
 | Simulator | A | Unity 6 HDRP, C# | Windows | 1 |
-| Edge node | A (wraps T's models) | Python 3.11 | container | 1 per sensor (~7) |
-| Inference service | A (serves T's weights) | Python, Ultralytics, CUDA | container with GPU | 1 |
-| Central node | A (hosts T's analyzers) | Python 3.11 | container | 1 (owns all zones) |
-| Stage context | A (uses T's cue files) | Python 3.11 | container | 1 |
+| Edge node | A (wraps S's models) | Python 3.11 | container | 1 per sensor (~7) |
+| Inference service | A (serves S's weights) | Python, Ultralytics, CUDA | container with GPU | 1 |
+| Central node | A (hosts S's analyzers) | Python 3.11 | container | 1 (owns all zones) |
+| Stage context | A (uses S's cue files) | Python 3.11 | container | 1 |
 | Orchestrator | A | Python 3.11 | container | 1 |
 | MQTT broker | A | Mosquitto 2.x | container | 1 |
 | Control, Field | A | Unity 6 URP, C#, UI Toolkit | Windows (+ Field APK) | 1 + 1–2 windows |
 | Truth compare | A | Python | container, `demo` profile | 1 |
-| ML modules | T | Python package `festpulse_ml` | inside edge, central, eval notebooks | — |
+| ML modules | S | Python package `festpulse_ml` | inside edge, central, eval notebooks | — |
 
 **Unity MQTT client: MQTTnet 4.3.7** (netstandard2.1), vendored as a DLL in `sim/Assets/Plugins/MQTTnet/` and copied into `apps/`. MQTTnet 5.x targets only net8.0/net10.0 and does not load on Unity 6.3's Mono runtime. Verified in Phase 2 by an edit-mode round-trip test (`sim/Assets/Tests/EditMode/MqttSmokeTests.cs`); still unchecked: against Mosquitto, and in an IL2CPP Android build (may need a `link.xml`).
 
@@ -84,13 +84,13 @@ apps/         Unity URP project: Control and Field scenes            A
 services/     Python services: edge/ central/ stagectx/ orchestrator/
               inference/ tools/ (record, replay, truth_compare,
               fake publishers)                                       A
-ml/           festpulse_ml package, training configs, notebooks     T
-contracts/    shared v1 contract                                    A + T (section 13)
+ml/           festpulse_ml package, training configs, notebooks     S
+contracts/    shared v1 contract                                    A + S (section 13)
   python/fp_contracts/   messages.py (Pydantic), ml.py (dataclasses + Protocols)
   examples/              one golden JSON per message kind
   dataset-sample/        one tiny episode in the training-data format
 config/       site.yaml, sensors.yaml, teams.yaml, procedures.yaml,
-              schedule.yaml, cues/<track>.json                      A (cues: T)
+              schedule.yaml, cues/<track>.json                      A (cues: S)
 deploy/       compose.yaml, mosquitto/ (conf, acl, passwd), k3d/    A
 docs/
 ```
@@ -169,7 +169,7 @@ FrameSource ─► Detector ─► Tracker ─► Projector ─► [PoseEstimato
 - **Detector** is an interface (ADR-0004): `RemoteDetector` calls the inference service; `LocalDetector` loads TensorRT/Ultralytics on a Jetson. Edge code never assumes a GPU.
 - **Projector.** Ray through the feet point (bottom-centre of the box; box centre when the camera pitch is steeper than 60° or the class is `person_down`) intersected with the ground plane `z = 0`. `ground_sigma` grows with distance and pixel footprint, plus 0.3 m for the feet-point error. Also computes the sensor's **footprint** (visible ground polygon), clipped per zone, for coverage.
 - **Zone split.** Each track goes to the zone containing its ground position; the edge publishes one `tracks` message per zone its footprint touches. This is how partitioning by zone starts at the source.
-- **Counting.** If `FP_COUNTER_MODEL` is set, the edge runs T's `CrowdCounter` on the frame and projects the density map into ground cells (`cell_counts`); otherwise central counts tracks. Counting by detection undercounts in exactly the critical regime (≥ 4 people/m², and tiny people seen from drones), so the counter is **required for drone sensors and dense zones**, not optional; counting tracks is its rule twin.
+- **Counting.** If `FP_COUNTER_MODEL` is set, the edge runs S's `CrowdCounter` on the frame and projects the density map into ground cells (`cell_counts`); otherwise central counts tracks. Counting by detection undercounts in exactly the critical regime (≥ 4 people/m², and tiny people seen from drones), so the counter is **required for drone sensors and dense zones**, not optional; counting tracks is its rule twin.
 - **Input size** is per sensor (`FP_DETECTOR_IMGSZ`, default 640). Drone sensors may need 1280 or 2×2 tiling because people are a few pixels tall from 50–70 m (section 17); decided after the first realism test (section 19, point 7).
 - **Analyzers hosted here** (`FP_EDGE_ANALYZERS`): cheap per-sensor rules, e.g. intrusion and lying persistence. Which analyzer runs at the edge or at the centre is configuration (section 12).
 - **Ring buffer:** the last 30 s of received JPEGs in memory (~25 MB at 5 fps). Serves clip requests and live view leases. Video leaves the edge only on request.
@@ -195,7 +195,7 @@ Owns the zones in `FP_ZONES` (demo: all). All state is keyed by zone. Modules:
 
 1. **Ingest** subscribes `fp/z/{zone}/sensor/+/tracks|candidates` for its zones and keeps a `SensorWindow` per (sensor, zone).
 2. **Ground map** per zone, 1 Hz. Grid of 2 m cells. For each cell, the **best covering sensor** (smallest median `ground_sigma`) supplies its tracks or `cell_counts`; other sensors are ignored for that cell, so a person seen by two cameras is not counted twice and nobody is matched across cameras. Outputs: density (people/m², 3×3 smoothed for thresholds), coverage (cells no fresh sensor sees are unobserved), velocity field from track motion, fused people dots.
-3. **Analyzers hosted here** (`FP_CENTRAL_ANALYZERS`): T's per-sensor temporal models (fallen person, fight, moshpit) on `SensorWindow`s at 2 Hz, and zone analyzers (critical density) on the ground-map history at 1 Hz. Their outputs are candidates attributed to the sensor (or `fusion` for zone analyzers) and activities.
+3. **Analyzers hosted here** (`FP_CENTRAL_ANALYZERS`): S's per-sensor temporal models (fallen person, fight, moshpit) on `SensorWindow`s at 2 Hz, and zone analyzers (critical density) on the ground-map history at 1 Hz. Their outputs are candidates attributed to the sensor (or `fusion` for zone analyzers) and activities.
 4. **Fusion and raising.** A candidate raises an incident when:
    - **two sources:** a candidate of the same type from another sensor within `max(3 m, 2·σ_combined)` and 3 s; or
    - **persistence:** the same sensor keeps producing it for `persist_s` (type-specific). Analyzers that already require the signal over time (fallen person, fight, critical density) get `persist_s` = 1 s, so time is not counted twice and a single-source incident is not delayed; frame-level rules (intrusion) get 2 s.
@@ -208,7 +208,7 @@ Owns the zones in `FP_ZONES` (demo: all). All state is keyed by zone. Modules:
 
 ### 6.5 Stage context (`services/stagectx`)
 
-- **Offline (T's candidate task):** a `CueDetector` rule (energy + onsets) produces `config/cues/<track_id>.rule.json`; we hand-correct it into `<track_id>.json`. The gap between the two is the pitch metric (DD §9).
+- **Offline (S's candidate task):** a `CueDetector` rule (energy + onsets) produces `config/cues/<track_id>.rule.json`; we hand-correct it into `<track_id>.json`. The gap between the two is the pitch metric (DD §9).
 - **Live:** reads `dev/stage/{stage}/timecode` (track id, position) and the cue file; computes BPM, energy (from the precomputed curve), time to drop, time since drop, set start/end, artist calls (calls are cues of type `call` in the timeline; live keyword spotting is product-only).
 - **Readiness rule** (parameters): `maximum` if time to drop ≤ 5 s, a `call` cue in the last 10 s, or the first 30 s after a drop; `elevated` if time to drop ≤ 15 s, a build-up is running, or a headliner set starts/ends within 5 min; else `normal`.
 - Publishes `fp/stage/{stage}/context` (2 Hz, retained) and `fp/stage/{stage}/cue` (on each cue). The Control stage panel draws the waveform from the cue file's energy curve.
@@ -235,7 +235,7 @@ They read and write **only `fp/`**, plus Field's own GPS (`dev/phone/{team}/gps`
 ### 6.8 Demo-only tools (`services/tools`)
 
 - **truth_compare:** matches `fp/z/+/people` to `sim/truth/people` (Hungarian, 3 m gate, observed cells only) and incident locations to `sim/truth/scenario`; publishes `demo/error` `{median_m, p90_m, matched, incident_errors: {inc_id: m}}`. Runs only under the Compose `demo` profile. Control works without it.
-- **record / replay:** record any topics to JSONL (`{"topic", "ts", "payload"}` per line, binary payloads base64) and replay at 1× or faster. Lets A build central and apps before ML exists, and T test analyzers on real edge output.
+- **record / replay:** record any topics to JSONL (`{"topic", "ts", "payload"}` per line, binary payloads base64) and replay at 1× or faster. Lets A build central and apps before ML exists, and S test analyzers on real edge output.
 - **fake publishers:** synthetic tracks, drones and stage context for app development.
 
 ---
@@ -540,9 +540,9 @@ Edge tracks at `gate-main` → central ground map → critical-density zone anal
 
 ---
 
-## 11. Training-data format (data mode → T)
+## 11. Training-data format (data mode → S)
 
-**Principle:** the simulator exports a **rich, engine-neutral format**; T's converters derive YOLO, COCO-keypoints or density maps from it. The simulator never writes YOLO directly, so T can change training formats without touching Unity.
+**Principle:** the simulator exports a **rich, engine-neutral format**; S's converters derive YOLO, COCO-keypoints or density maps from it. The simulator never writes YOLO directly, so S can change training formats without touching Unity.
 
 ```
 datasets/fp-synth-v{N}/
@@ -603,16 +603,16 @@ Event types: `fallen_person`, `fight`, `moshpit_normal`, `moshpit_incident`, `in
 - Detection class mapping for YOLO: `posture == "down"` → `person_down`, else `person`.
 - Temporal models can train on `labels.jsonl` alone (ground positions, keypoints, activities over time), with noise added to imitate edge output; images are needed only for detectors and counters.
 - **Labels every frame, images every Nth frame** in clip episodes (`image_every` in `episode.json`, default 5; each `labels.jsonl` line has `"has_image": true|false`). Temporal models get 10 fps labels while the dataset stays several times smaller.
-- `posture` keeps `sitting` separate from `down` even though v1 maps it to `person` for YOLO: sitting people are the main confuser for a fallen person, and T may switch to a one-class detector plus a posture classifier without new exports.
-- **`bbox_source`:** v1 may ship `bounds` boxes while the instance-mask pass is built; T filters or corrects them. Visible-pixel boxes matter a lot in dense crowds; this is a known risk (section 17).
+- `posture` keeps `sitting` separate from `down` even though v1 maps it to `person` for YOLO: sitting people are the main confuser for a fallen person, and S may switch to a one-class detector plus a posture classifier without new exports.
+- **`bbox_source`:** v1 may ship `bounds` boxes while the instance-mask pass is built; S filters or corrects them. Visible-pixel boxes matter a lot in dense crowds; this is a known risk (section 17).
 - **Delivery:** zipped per dataset version, uploaded as a private Kaggle dataset (`fp-synth-v{N}`) so Colab and Kaggle notebooks pull it. Rough size: 20,000 frames ≈ 4 GB.
-- **`contracts/dataset-sample/`** holds one tiny episode (2 cameras, 20 frames) committed to the repo. A writes it by hand-made labels or from the first export; T writes loaders and converters against it before the simulator is ready.
+- **`contracts/dataset-sample/`** holds one tiny episode (2 cameras, 20 frames) committed to the repo. A writes it by hand-made labels or from the first export; S writes loaders and converters against it before the simulator is ready.
 
 ---
 
-## 12. Python interfaces between ML (T) and services (A)
+## 12. Python interfaces between ML (S) and services (A)
 
-All shared types live in `contracts/python/fp_contracts/ml.py`. T implements; A hosts.
+All shared types live in `contracts/python/fp_contracts/ml.py`. S implements; A hosts.
 
 ```python
 from dataclasses import dataclass
@@ -729,7 +729,7 @@ class CueDetector(Protocol):
     def analyze_track(self, audio: np.ndarray, sample_rate: int) -> TrackAnalysis: ...
 ```
 
-**Detectors and pose models** are not Python objects crossing the boundary: T delivers **Ultralytics-loadable weights plus a model card**, and A's inference service loads them. Card (`card.yaml`, next to the weights):
+**Detectors and pose models** are not Python objects crossing the boundary: S delivers **Ultralytics-loadable weights plus a model card**, and A's inference service loads them. Card (`card.yaml`, next to the weights):
 ```yaml
 name: fp-person-det
 version: 1.0.0
@@ -762,16 +762,16 @@ FP_CENTRAL_ANALYZERS=fallen-person-tcn@0.2,asym-motion@1,moshpit-cls@0.1,density
 ```
 Weights are git-ignored; `ml/models/<name>/<version>/` holds the card, and a script downloads weights from the Kaggle dataset or a GitHub release.
 
-**Evaluation harness (T, `ml/festpulse_ml/eval/`)** builds `SensorWindow`s either from ground-truth labels (with edge-like noise) or from recorded edge output (section 6.8), runs analyzer and rule twin side by side, and reports per type: precision, recall, time to detect, and **false alarms per hour on `moshpit_normal` episodes**. These numbers go to `docs/results.md` (Phase 8).
+**Evaluation harness (S, `ml/festpulse_ml/eval/`)** builds `SensorWindow`s either from ground-truth labels (with edge-like noise) or from recorded edge output (section 6.8), runs analyzer and rule twin side by side, and reports per type: precision, recall, time to detect, and **false alarms per hour on `moshpit_normal` episodes**. These numbers go to `docs/results.md` (Phase 8).
 
 ---
 
 ## 13. Working in parallel
 
-**T delivers**
+**S delivers**
 | What | Format | Needed by A for |
 |---|---|---|
-| Rule twins of his own models: fallen person (`lying-persistence`), fight (`asym-motion`). The baseline belongs to whoever owns the model, so "the model beats the rule" is a fair test. | `SensorAnalyzer` in `ml/festpulse_ml/rules/` | central end-to-end before any model |
+| Rule twins of his own models: fallen person (`lying-persistence`), fight (`asym-motion`), moshpit (`cyclic-motion`). The baseline belongs to whoever owns the model, so "the model beats the rule" is a fair test. | `SensorAnalyzer` in `ml/festpulse_ml/rules/` | central end-to-end before any model |
 | Crowd counter (required for drones and dense zones) | `CrowdCounter` + card | critical density |
 | Audio cue rule | `CueDetector` + `config/cues/<track>.rule.json` | stage context |
 | Detector weights + card | section 12 | inference service (until then: pretrained `yolo11n`, `person` only) |
@@ -779,16 +779,16 @@ Weights are git-ignored; `ml/models/<name>/<version>/` holds the card, and a scr
 | Converters and eval harness | `ml/festpulse_ml/` | numbers |
 
 **A delivers**
-| What | Format | Needed by T for |
+| What | Format | Needed by S for |
 |---|---|---|
 | `contracts/` package and golden examples | section 3 | everything |
 | `contracts/dataset-sample/` | section 11 | loaders and converters on day one |
 | First real export `fp-synth-v1` (a few hundred people, day, 2–3 zones) | section 11 | detector fine-tuning |
 | Recordings of edge output | record tool JSONL | analyzer tests on real tracks |
-| Intrusion rule (`intrusion-polygon`) and density thresholds (`density-threshold`) | in `ml/festpulse_ml/rules/`, same Protocols | — (pure geometry and thresholds on A's ground map) |
+| Intrusion rule (`intrusion-polygon`) and density thresholds (`density-threshold`) | in `ml/festpulse_ml/rules/`, same Protocols, through a PR that S reviews (the one exception to folder ownership) | — (pure geometry and thresholds on A's ground map) |
 | Realism test renders: one frame per drone height (50, 70, 120 m) and field of view | JPEG + labels | the small-person decision (section 19, point 7) |
 
-**Stubs, so nobody waits:** A runs central against fake publishers and stub analyzers that return fixed candidates; T runs analyzers against the dataset sample and recordings. **Plan suggestion:** in Phase 4A, move a minimal data-mode export to right after "a small crowd" and "cameras" (steps 2–3) instead of last, because T's detector training waits on it.
+**Stubs, so nobody waits:** A runs central against fake publishers and stub analyzers that return fixed candidates; S runs analyzers against the dataset sample and recordings. **Decided in Phase 3:** data mode ships in three exports (v0 stills, v1 fallen-person clips, v2 every event) interleaved with the simulator work instead of last; order in `docs/plan.md` Phase 4A.
 
 **Contract change process**
 - v1 is frozen when this document is merged.
@@ -880,7 +880,7 @@ Windows side: simulator, Control and Field run natively and connect to `localhos
 | Stage audio | timecode + precomputed cue timeline | live audio analysis | reliable for the demo with known tracks; live analysis is the product path behind `CueDetector` |
 | State and recovery | retained MQTT messages + JSONL audit | a database | no extra service; good enough for one site |
 | Orchestrator | one per site | per-region orchestrators | drones cross zones; the fleet is small |
-| Training labels | rich JSONL, converters by T | YOLO straight from Unity | T changes formats without Unity work |
+| Training labels | rich JSONL, converters by S | YOLO straight from Unity | S changes formats without Unity work |
 | Rate control | the system asks cameras for fps | simulator guessing from ground truth | keeps ground truth out of the system's loop |
 
 **Known risks**
@@ -907,14 +907,15 @@ Windows side: simulator, Control and Field run natively and connect to `localhos
 
 ## 19. Open points for the teammate (confirm before freezing v1)
 
-Each point has a proposed default. **If the teammate does not object, the default stands** as provisional v1, and the points are closed at the latest in Phase 3 (tickets).
+**Closed in Phase 3 (12 Dec 2026):** every default below stands, with the changes to points 5 and 7 and the added point 8.
 
 | # | Question | Proposed default |
 |---|---|---|
-| 1 | Detector classes | v1: two classes, `person` and `person_down`: one model, the fastest path. Known risks: sitting people look like fallen ones, real sets (VisDrone) have no `person_down`, and the class is rare. Labels keep `sitting` separate, so T can switch to one class plus a posture classifier on crops without new exports. |
+| 1 | Detector classes | v1: two classes, `person` and `person_down`: one model, the fastest path. Known risks: sitting people look like fallen ones, real sets (VisDrone) have no `person_down`, and the class is rare. Labels keep `sitting` separate, so S can switch to one class plus a posture classifier on crops without new exports. |
 | 2 | Keypoints | COCO-17, mapped from the avatar skeleton, with COCO visibility flags (0/1/2). Useful only from close cameras; models must work without them. |
 | 3 | Analyzer windows and rate | Called at 2 Hz. Windows: fallen person 10 s, fight 4 s, moshpit 10 s (enough cycles to see circular motion). Trained and evaluated on 5 fps tracks with dropped frames. Central persistence for these is 1 s (section 6.4). |
 | 4 | Clip episodes | 10–30 s at 10 fps, labels every frame, images every 5th frame; still episodes for detector data (1 frame per camera, many cameras). |
-| 5 | Rule twins | T takes the baselines of his own models (fallen person, fight) and the audio cue rule. Andrei takes the intrusion polygon and the density thresholds (geometry on his ground map). The crowd counter is T's and required. |
+| 5 | Rule twins | S takes the baselines of his own models (fallen person, fight) and the audio cue rule. Andrei takes the intrusion polygon and the density thresholds (geometry on his ground map), written in `ml/festpulse_ml/rules/` through a PR that S reviews. The crowd counter is S's and required. **Added in Phase 3:** the moshpit model gets a rule twin too, `cyclic-motion@1` (S): circular or radial, symmetric, repeating motion = normal; a person-down or asymmetric-aggression signal inside the pit = incident. Smoke/fire stays deferred, with no ticket. |
 | 6 | Extra labels for counting models | None beyond `head` points; instance masks stay optional, on only when the mask pass works. Real data to mix in for counting: DroneCrowd. |
-| 7 | Small people from drones (section 17) | Decide after the first realism test: render drone frames at 50, 70 and 120 m with two fields of view, run pretrained `yolo11n` at 640 and 1280 with and without 2×2 tiling, and pick the cheapest setup with acceptable recall. If it is 1280 or tiling, DD §10.4 is amended for drone sensors. |
+| 7 | Small people from drones (section 17) | Decide after the first realism test: render drone frames at 50, 70 and 120 m with two fields of view, run pretrained `yolo11n` at 640 and 1280 with and without 2×2 tiling, and pick the cheapest setup with acceptable recall. If it is 1280 or tiling, DD §10.4 is amended for drone sensors. **Phase 3:** G0 on real VisDrone already points to 1280 (recall 6.8% at 640, 21.6% at 1280), so DD §10.4 now says 1280 for drone sensors, provisionally; the realism test now mainly checks that the simulator behaves like VisDrone. |
+| 8 | Detector gate G2 baseline | The simulator-trained detector must beat the detector fine-tuned on VisDrone only (not pretrained `yolo11n`) on held-out simulator episodes, and be no worse on VisDrone val (`docs/plan.md`, gate G2). |

@@ -1,0 +1,94 @@
+{
+  "v": 1,
+  "ts": 1765564830000,
+  "incident_id": "inc-01JF8Z6K3M4N5P6Q7R8S9T0V1B",
+  "zone": "main-front",
+  "type": "fallen_person",
+  "level": "critical",
+  "state": "dispatched",
+  "raised_by": "two_sources",
+  "location": {
+    "ground": [312.4, 188.15],
+    "sigma_m": 1.5,
+    "geo": [43.96412, 28.64355],
+    "landmark": "10 m right of FOH tower"
+  },
+  "sources": [
+    {
+      "sensor_id": "cam-foh-1",
+      "candidate_id": "cand-01JF8Z6K3M4N5P6Q7R8S9T0V1A",
+      "conf": 0.71,
+      "method": "rule"
+    },
+    {
+      "sensor_id": "drone-t1-rgb",
+      "candidate_id": "cand-01JF8Z6K3M4N5P6Q7R8S9T0V1C",
+      "conf": 0.66,
+      "method": "model"
+    }
+  ],
+  "context": {
+    "stage_id": "main",
+    "readiness": "maximum",
+    "since_drop_s": 14.0
+  },
+  "timeline": [
+    {
+      "state": "detected",
+      "ts": 1765564820000,
+      "actor": {
+        "role": "system"
+      }
+    },
+    {
+      "state": "confirmed",
+      "ts": 1765564824000,
+      "actor": {
+        "role": "control",
+        "user": "op-1"
+      }
+    },
+    {
+      "state": "dispatched",
+      "ts": 1765564826000,
+      "actor": {
+        "role": "control",
+        "user": "op-1"
+      }
+    }
+  ],
+  "assignments": [
+    {
+      "team_id": "medic-2",
+      "state": "dispatched",
+      "eta_s": 75.0
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "act-01JF8Z6K3M4N5P6Q7R8S9T0V1D",
+      "kind": "pause_show",
+      "role": "stage_manager",
+      "text": "Critical risk at main-front. Recommendation: pause show.",
+      "state": "proposed"
+    }
+  ],
+  "missions": ["mis-01JF8Z6K3M4N5P6Q7R8S9T0V1E"],
+  "escalation": {
+    "state": "open",
+    "roles": ["medic"],
+    "zones": ["main-golden"],
+    "requested_by": {
+      "role": "medic",
+      "team_id": "medic-2"
+    },
+    "ts": 1765564829000
+  },
+  "clips": [
+    {
+      "clip_id": "clip-01JF8Z6K3M4N5P6Q7R8S9T0V1F",
+      "sensor_id": "cam-foh-1",
+      "delete_after": 1768156830000
+    }
+  ]
+}
