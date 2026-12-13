@@ -5,7 +5,7 @@ namespace FestPulse.Sim.Runtime
 {
     /// <summary>
     /// The scripted fallen-person incident (ticket A5): press F with the Game view focused and the
-    /// crowd's faller falls backwards, across the view of the front-of-house camera, and stays down.
+    /// crowd's faller falls backwards, across the view of drone-t1, and stays down.
     /// Same person, same spot, same clip every time.
     /// </summary>
     public class FallScenario : MonoBehaviour

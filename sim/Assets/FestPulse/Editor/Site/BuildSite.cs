@@ -683,14 +683,14 @@ namespace FestPulse.Sim.EditorTools
 
         /// <summary>
         /// The scripted fall (key F) and the live recording of the demo cameras. The faller falls
-        /// across the view of cam-foh-1 (a body lying along the line of sight is not detected), in a
-        /// patch the crowd leaves free toward that camera.
+        /// across the view of drone-t1, so it lies sideways in that image (seen lying along the image's
+        /// vertical it gets a tall box and is missed), in a patch the crowd leaves free toward the drone.
         /// </summary>
         static void LiveDemo(CrowdSpawner crowd, Transform stage, List<SensorConfig> sensors)
         {
-            var frontOfHouse = sensors.First(s => s.Id == "cam-foh-1").Mount.Position;
+            var watcher = sensors.First(s => s.Id == "drone-t1-rgb").Mount.Position;
             var spot = stage.TransformPoint(FallSpot.x, 0f, FallSpot.y);
-            var toViewer = SiteFrame.ToUnity(frontOfHouse[0], frontOfHouse[1]) - spot;
+            var toViewer = SiteFrame.ToUnity(watcher[0], watcher[1]) - spot;
             toViewer.y = 0f;
             toViewer.Normalize();
             var head = Vector3.Cross(Vector3.up, toViewer);
