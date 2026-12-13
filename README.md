@@ -4,7 +4,13 @@
 
 Built for HACKSTAGE 2026 (Live & Festivals). Everything shown runs in a **Unity simulation**; it has not been tested at a real festival.
 
-![The control screen](ml/demo/screen-v2.png)
+![Control screen: a fallen person detected in a live Unity run](docs/images/control-fallen.png)
+
+| The four drone cameras (night scene) | The alert on the team's phone page |
+|---|---|
+| <img src="docs/images/control-drones.png" alt="Drone views in the control screen" width="640"> | <img src="docs/images/field-alert.png" alt="Field page with the fallen person alert" width="230"> |
+
+Screenshots of a run recorded in the Unity simulation, replayed through the demo server.
 
 ## How it works
 
