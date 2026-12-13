@@ -54,6 +54,26 @@ Zbor liber: **WASD**, **Q/E** jos/sus, **Shift** mai repede, click dreapta ținu
 | Închidere | **Resolve**, după ce ajunge ambulanța | „Echipa a ajuns, incidentul se închide; totul rămâne în jurnalul de audit.” |
 | Bătaie | trecem pe scenariul sintetic (Planul B, de mai jos) | „Mai departe, o bătaie.” |
 
+## Live dens (G2f, mulțime densă)
+Varianta pentru mulțimea densă din Unity. Ramura este `ml/final`, nu `main`.
+1. Greutățile G2f nu sunt în git. Copiază `g2f-last.pt` (îl trimite Solomon) în `ml\models\fp-person-det\0.2.0-g2f\weights.pt`, apoi verifică fișierul (hash-ul trebuie să înceapă cu `CC7C52C3`):
+   ```powershell
+   Get-FileHash ml\models\fp-person-det\0.2.0-g2f\weights.pt -Algorithm SHA256
+   ```
+2. Verifică dacă serverul vede placa RTX 4070 (trebuie să scrie `True`; cu `False` merge pe CPU, mult prea încet la 8000 de chenare):
+   ```powershell
+   ml\.venv\Scripts\python -c "import torch; print(torch.cuda.is_available())"
+   ```
+3. Unity: **Play**. După ce există `ep-live\episode.json`, din rădăcina repo-ului:
+   ```powershell
+   ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --site sim/demo/site_festival.yaml --weights ml\models\fp-person-det\0.2.0-g2f\weights.pt --imgsz 1280 --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1" --audit $env:TEMP\fp-audit.jsonl
+   ```
+   - `--max-det 8000`: un cadru dens are ~10.000 de oameni; cu 1000 (implicit), harta de densitate vede doar o parte din mulțime.
+   - `--analyzers` fără `asym-motion@1` și `cyclic-motion@1`: în mulțimea densă ele dau bătăi și pit-uri false. Fără `cyclic-motion@1` în listă, ecranul nu mai arată nici starea pit-ului.
+   - `--imgsz 1280` pe toate camerele: G2f e slab la 640.
+   - Căderile rămân după forma chenarului (`--fall-source shape`, implicit): pe fp-synth-v3, G2f nu dă `person_down` deloc, deci nu punem `--fall-source g2`.
+4. Browser: **http://localhost:8765/**, apoi **F11**, apoi click pe **Turn sound on**. La fiecare Play nou, repornește serverul.
+
 ## PLANUL B (și pentru bătaie)
 Pe oricare laptop, cu Unity oprit:
 ```powershell
