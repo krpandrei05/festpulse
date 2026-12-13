@@ -307,8 +307,9 @@ def main() -> None:
     def make_pipeline():
         return rp.Pipeline(episode, detectors(), args.analyzers, args.audit, PostureRule(),
                            fall_source=args.fall_source,
-                           # the moshpit state on the screen only when cyclic-motion is a live analyzer
-                           activities="cyclic-motion@1" if "cyclic-motion@" in args.analyzers else "",
+                           # moshpits on the screen from the live analyzers that report them
+                           activities=",".join(r for r in args.analyzers.split(",")
+                                               if r.split("@")[0] in ("cyclic-motion", "hole-events")),
                            stage=stage, oracle_ids=oracle,
                            tracker=args.tracker,
                            motion_kinds=None if args.motion_kinds == "all"

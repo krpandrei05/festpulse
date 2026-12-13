@@ -319,12 +319,15 @@ class Pipeline:
         windows = self._windows(now)
         motion_windows = [w for w in windows if self.motion_kinds is None
                           or self.cams[w.sensor_id].kind in self.motion_kinds]
+        acts: dict[str, list] = {}                      # every activity analyzer's, per sensor
         for a in self.activity_analyzers:
             for w in motion_windows:
                 seen = [f for f in w.frames if w.frames[-1].ts - f.ts <= a.window_s]
-                self.activities[w.sensor_id] = list(a.analyze(
+                acts.setdefault(w.sensor_id, []).extend(a.analyze(
                     SensorWindow(w.sensor_id, w.zone_id, w.modality, w.camera_height_m,
                                  w.image_size, seen), ctx).activities)
+        if self.activity_analyzers:
+            self.activities.update(acts)
         grids = self._ground_map(now)
         out = []
         if self.host:
