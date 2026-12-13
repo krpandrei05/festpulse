@@ -21,6 +21,7 @@ ENTRIES: dict[str, str] = {
     "cyclic-motion@1": "festpulse_ml.rules.cyclic_motion:CyclicMotion",
     "intrusion-polygon@1": "festpulse_ml.rules.intrusion_polygon:IntrusionPolygon",
     "density-threshold@1": "festpulse_ml.rules.density_threshold:DensityThreshold",
+    "hole-events@1": "festpulse_ml.rules.holes:HoleEvents",
 }
 
 
