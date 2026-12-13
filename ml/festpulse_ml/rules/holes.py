@@ -13,8 +13,8 @@ Each hole is then classified:
 - moshpit, state "normal": a large round hole (diameter `pit_d`, roundness `pit_round`)
   whose ring is denser than the image's typical crowd (`pit_ring`: the moshers' audience
   packs around it; a gap left by a structure has an ordinary crowd around it), with crowd
-  `outer_m` further out too (not at the crowd's or the image's edge), found near the same
-  spot on the previous `persist_images` - 1 images;
+  `outer_m` further out too (not at the crowd's or the image's edge), that has existed for
+  `persist_s` within `persist_m` of the same spot (on every image of that time);
 - moshpit, state "incident": a pit with a person_down inside it that stays on the same spot
   (`down_match_m`) over `down_images` images; a mosher who falls and gets up is not one.
   `still_inside` (off) also counts anyone who stays put inside the pit: on fp-synth-v3 it
@@ -198,7 +198,8 @@ class HoleEvents:
                  fight_d: tuple[float, float] = (1.5, 4.0), fight_inside: tuple[int, int] = (2, 4),
                  inside_margin_m: float = 0.0, appear_s: float = 10.0, appear_frac: float = 0.6,
                  down_images: int = 3, down_match_m: float = 1.0, down_margin_m: float = 1.0,
-                 still_inside: bool = False, still_match_m: float = 0.6, persist_images: int = 2):
+                 still_inside: bool = False, still_match_m: float = 0.6, persist_s: float = 3.0,
+                 persist_m: float = 2.0):
         self.cell_m, self.sigma_m = cell_m, sigma_m
         self.hole_params = dict(close_r_m=close_r_m, crowd_min=crowd_min, empty_frac=empty_frac,
                                 ring_m=ring_m, ring_crowd_frac=ring_crowd_frac, ring_closed=ring_closed,
@@ -210,7 +211,7 @@ class HoleEvents:
         self.appear_s, self.appear_frac = appear_s, appear_frac
         self.down_images, self.down_match_m, self.down_margin_m = down_images, down_match_m, down_margin_m
         self.still_inside, self.still_match_m = still_inside, still_match_m
-        self.persist_images = persist_images
+        self.persist_s, self.persist_m = persist_s, persist_m
         self._memo: dict[tuple, list[Hole]] = {}
 
     def _holes(self, sensor: str, frame: FrameObs) -> list[Hole]:
@@ -222,14 +223,18 @@ class HoleEvents:
         return self._memo[key]
 
     def _persists(self, sensor: str, frames: Sequence[FrameObs], h: Hole, d_range) -> bool:
-        """A hole of the same size range near the same spot on each of the previous
-        persist_images - 1 images (one image alone is often a gap between dancers)."""
-        prev = frames[-self.persist_images:-1] if self.persist_images > 1 else []
-        if len(prev) < self.persist_images - 1:
-            return False
-        reach = max(1.5, 0.5 * h.radius_m)
-        return all(any(math.dist((g.x, g.y), (h.x, h.y)) <= reach and d_range[0] * 0.7 <= g.diameter_m <= d_range[1] * 1.3
-                       for g in self._holes(sensor, f)) for f in prev)
+        """The hole (same size range, within persist_m of the same spot) is on every image
+        back to one at least persist_s old: it has existed for persist_s (a gap between
+        dancers lasts an image or two)."""
+        now = frames[-1].ts
+        for f in reversed(frames[:-1]):
+            if not any(math.dist((g.x, g.y), (h.x, h.y)) <= self.persist_m
+                       and d_range[0] * 0.7 <= g.diameter_m <= d_range[1] * 1.3
+                       for g in self._holes(sensor, f)):
+                return False
+            if now - f.ts >= self.persist_s - 1e-6:
+                return True
+        return self.persist_s <= 0
 
     def holes(self, frame: FrameObs) -> list[Hole]:
         pts = _ground(frame)

@@ -116,3 +116,21 @@ Captures (`fp-person-det` 0.1.0; green = label, red = detection at conf ≥ 0.25
 - `yolo11n-pose` (COCO) finds almost nobody at these sizes: 0 at 640 on 36 px people, 2% at 1280 (where found, 72% of keypoints within 0.2 × height). **Keypoints are not available from these cameras** with a stock pose model; the rule twins already work without keypoints (architecture §12), and `person_down` must come from the detector (fp-synth, S8), not from pose.
 - These numbers are higher than on VisDrone val (0.502 / 0.658) because the scene is easy: spread-out people, no occlusion, a plain earth background, daylight. They show the simulator's people are detectable, not how the detector does in a dense night crowd. G1 proper needs frames at 50, 70 and 120 m, a dense crowd and night (#7 [A4], #15 [A10]).
 - CPU on S's laptop: about 33 ms per frame at 640 and 95 ms at 1280, i.e. ~30 and ~10 frames per second in total. At 5 fps per camera that is about six fixed cameras at 640, or two drone streams at 1280, if nothing else runs on the CPU.
+
+## S-holes – `hole-events@1`: moshpits from holes in the crowd, fp-synth-v3 (13 Dec 2026)
+
+- Rule: `ml/festpulse_ml/rules/holes.py` (black top-hat on a 1 m ground density map built from one image's detections). A normal pit is a round hole 3–12 m across whose ring is ≥ 1.3× denser than the image's typical crowd, with crowd 2 m further out, that has existed ≥ 3 s within ±2 m. Fights and the "someone stays put inside the pit" incident proxy are in the code but off (both gave many false outputs).
+- Data: fp-synth-v3, both drones per clip (images every 1–2 s); detections from S1's G2 cache `~/festpulse-cache/v3-g2` (`-raw` files at conf ≥ 0.3). Tuned on the `tuning` half of `~/festpulse-cache/v3-split.yaml`; one run on `verification`.
+- Scorer: `ml/scripts/holes_eval.py`; details, tuning steps and the pre-split label look in `ml/reports/hole-events-v3.md`.
+
+| Part | Episodes | Images | Normal pits caught | Incident pits caught | False outputs | False / image |
+|:---|---:|---:|---:|---:|---:|---:|
+| Tuning, persistence 2 images | 28 of 31 | 744 | 10 / 17 | 0 / 7 | 6 | 0.008 |
+| **Verification, persistence 2 images (one run)** | 29 | 812 | **11 / 16** | **0 / 5** | **29** | **0.036** |
+| Tuning, persistence ≥ 3 s (merged version) | 28 of 31 | 744 | 9 / 17 | 0 / 7 | 4 | 0.005 |
+
+**Reading**
+- The verification run was made with persistence on 2 images; the merged version asks ≥ 3 s instead (same spot ± 2 m), checked on tuning only: one pit fewer, two false outputs fewer. Verification was not re-run.
+- False outputs rose from 0.008 (tuning) to 0.036 per image (verification); 15 of the 29 come from the 3 crowd-only episodes, 9 of them in the densest one.
+- **Incident pits: 0.** The G2 cache has no `person_down` box at all from these drones, so "a person_down inside the pit" never fires; the proxy without it gave 16–32 false incidents on normal pits.
+- Before the split file existed, label statistics of some verification episodes were looked at (orders of magnitude only, before any threshold); see the report.

@@ -90,6 +90,22 @@ def test_normal_moshpit():
     assert math.dist(out.activities[0].center, C) < 1.0
 
 
+def test_a_pit_must_last_persist_s():
+    """Images every 2 s: a pit on the last two images has existed 2 s, on three 4 s.
+    Images every 1 s: four images make 3 s."""
+    pit = lambda k, dt: frame(k, crowd(1.5, k, hole_r=4.0, ring=True), dt=dt)
+    empty = lambda k, dt: frame(k, crowd(1.5, k), dt=dt)
+    assert run([empty(0, 2.0), pit(1, 2.0), pit(2, 2.0)]).activities == []
+    assert len(run([empty(0, 2.0), pit(1, 2.0), pit(2, 2.0), pit(3, 2.0)]).activities) == 1
+    assert run([empty(0, 1.0), pit(1, 1.0), pit(2, 1.0), pit(3, 1.0)]).activities == []
+    assert len(run([pit(k, 1.0) for k in range(4)]).activities) == 1
+
+
+def test_a_pit_that_moves_more_than_persist_m_starts_again():
+    frames = [frame(k, crowd(1.5, k, hole_r=4.0, ring=True, centre=(25.0 + 3 * k, 25.0))) for k in range(3)]
+    assert run(frames).activities == []
+
+
 def test_brief_fall_in_a_pit_stays_normal():
     """A mosher down on one image only, then up: still a normal pit."""
     frames = [frame(k, crowd(1.5, k, hole_r=4.0, ring=True), down=[(26.0, 25.0)] if k == 3 else []) for k in range(4)]
@@ -105,7 +121,8 @@ def test_person_down_staying_in_a_pit_is_an_incident():
 def test_fight_is_a_new_small_hole_with_people_in_it():
     fighters = [(24.6, 25.0), (25.4, 25.1)]
     frames = [frame(0, crowd(1.5, 0)), frame(1, crowd(1.5, 1)),
-              frame(2, crowd(1.5, 2, hole_r=1.6) + fighters), frame(3, crowd(1.5, 3, hole_r=1.6) + fighters)]
+              frame(2, crowd(1.5, 2, hole_r=1.6) + fighters), frame(3, crowd(1.5, 3, hole_r=1.6) + fighters),
+              frame(4, crowd(1.5, 4, hole_r=1.6) + fighters)]
     assert run(frames).candidates == []          # fights are off by default (not tuned)
     out = run(frames, fights=True)
     assert [c.type for c in out.candidates] == [IncidentType.FIGHT]

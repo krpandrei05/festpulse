@@ -17,6 +17,10 @@ Tuning lacked 3 episodes (ep-0055, ep-0056, ep-0060): not yet in the cache when 
 The false rate rose from 0.008 to 0.036 per image on verification; 15 of the 29 come from the 3
 crowd-only episodes (9 in ep-0058, the densest crowd: density_target 0.97).
 
+The verification run used persistence on 2 images. The merged version asks for the pit to exist
+for >= 3 s within 2 m (`persist_s`, `persist_m`); on tuning that gives 9 / 17 pits and 4 false
+outputs (0.005 / image) instead of 10 / 17 and 6. Verification was not re-run.
+
 ## Tuning steps (tuning part only)
 
 | Config | Pits | Incident | False incidents | False outputs | Note |
