@@ -67,13 +67,20 @@ Varianta pentru mulțimea densă din Unity. Ramura este `ml/final`, nu `main`.
    ```
 3. Unity: **Play**. După ce există `ep-live\episode.json`, din rădăcina repo-ului:
    ```powershell
-   ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --site sim/demo/site_festival.yaml --weights ml\models\fp-person-det\0.2.0-g2f\weights.pt --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1" --audit $env:TEMP\fp-audit.jsonl
+   ml\.venv\Scripts\python ml/demo/server.py --live sim\Recordings\live\episodes\ep-live --site sim/demo/site_festival.yaml --weights ml\models\fp-person-det\0.2.0-g2f\weights.pt --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1" --host 0.0.0.0 --audit $env:TEMP\fp-audit.jsonl
    ```
+   - `--host 0.0.0.0`: altfel serverul ascultă doar pe localhost (implicit `127.0.0.1`) și telefonul nu ajunge la el.
    - `--max-det 8000`: un cadru dens are ~10.000 de oameni; cu 1000 (implicit), harta de densitate vede doar o parte din mulțime.
    - `--analyzers` fără `asym-motion@1` și `cyclic-motion@1`: în mulțimea densă ele dau bătăi și pit-uri false. Fără `cyclic-motion@1` în listă, ecranul nu mai arată nici starea pit-ului.
    - Fără `--imgsz`: rămâne mărimea normală (1280 pe drone, 640 în rest). Așa a măsurat Andrei G2f pe ml/integrate (căderi 4/5, ~8 s); cu `--imgsz 1280` a ieșit mai rău. Rezoluția o verificăm la repetiție, pe scena densă.
    - Căderile rămân după forma chenarului (`--fall-source shape`, implicit): pe fp-synth-v3, G2f nu dă `person_down` deloc, deci nu punem `--fall-source g2`.
 4. Browser: **http://localhost:8765/**, apoi **F11**, apoi click pe **Turn sound on**. La fiecare Play nou, repornește serverul.
+5. Telefonul echipei, pe același Wi-Fi: află IP-ul laptopului cu `ipconfig` (Wireless LAN adapter Wi-Fi, IPv4 Address, de ex. `192.168.1.23`) și deschide pe telefon **http://192.168.1.23:8765/field**. Alege **Medic**, apoi **Ambulance (main gate)**.
+   - La prima pornire, Windows întreabă de firewall pentru Python: bifează **Private networks** și apasă **Allow**. Dacă fereastra nu apare și telefonul nu se încarcă, rulează o dată, într-un PowerShell ca Administrator:
+     ```powershell
+     New-NetFirewallRule -DisplayName "FestPulse demo 8765" -Direction Inbound -Protocol TCP -LocalPort 8765 -Action Allow -Profile Private
+     ```
+   - Rețeaua Wi-Fi trebuie să fie de tip **Private** în Windows (pe **Public**, regula nu se aplică). Rețelele de tip guest / hotel care izolează dispozitivele blochează legătura; atunci folosește hotspotul unui telefon.
 
 ## PLANUL B (și pentru bătaie)
 Pe oricare laptop, cu Unity oprit:
