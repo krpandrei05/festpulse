@@ -150,9 +150,9 @@ class OracleTracker:
         return list(tracked)
 
 
-def image_detector(weights: Path, imgsz: int) -> Callable:
+def image_detector(weights: Path, imgsz: int, max_det: int = 1000) -> Callable:
     from festpulse_ml.perception.bridge import UltralyticsDetector
-    det = UltralyticsDetector(str(weights), imgsz=imgsz)
+    det = UltralyticsDetector(str(weights), imgsz=imgsz, max_det=max_det)
     return lambda step: det(str(step.image))
 
 
@@ -169,7 +169,8 @@ class Pipeline:
                  audit: Path | None = None, posture: PostureRule | None = None,
                  echo: Callable[[str], None] = print, activities: str = "",
                  stage: Callable[[float], StageContext | None] | None = None,
-                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS):
+                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS,
+                 fall_source: str = "shape"):
         """motion_kinds: camera kinds that asym-motion and cyclic-motion run on (None: all).
         From a low fixed camera over a dense crowd, boxes of people one behind the other
         overlap and ByteTrack swaps ids, which those rules read as fights and pits; a drone
@@ -200,7 +201,9 @@ class Pipeline:
         self.audit = AuditLog(audit) if audit else None
         self.perception: dict[str, Perception] = {}
         for s, det in detectors.items():
-            self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
+            # fall_source "g2": person_down is the detector's own class, no box-shape rule
+            self.perception[s] = Perception(detector=det,
+                                            posture=None if fall_source == "g2" else posture or PostureRule(),
                                             tracker=OracleTracker() if oracle_ids else Tracker())
         self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}
         self.next_tick: float | None = None

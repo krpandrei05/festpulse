@@ -223,6 +223,13 @@ def main() -> None:
     p.add_argument("--motion-kinds", default="drone,tethered,free",
                    help="camera kinds asym-motion and cyclic-motion run on, or 'all'")
     p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
+    p.add_argument("--imgsz", type=int, default=None,
+                   help="detector input size for every camera (default: 1280 for drones, 640 otherwise)")
+    p.add_argument("--max-det", type=int, default=1000,
+                   help="detector boxes kept per image (dense crowd from a drone: 8000; ~10,000 people a frame)")
+    p.add_argument("--fall-source", choices=("shape", "g2"), default="shape",
+                   help="person_down from the box shape (PostureRule), or the detector's own class "
+                        "(g2: fp-person-det 0.2.0-g2f, give its --weights and --imgsz 1280)")
     p.add_argument("--cues", type=Path, default=REPO / "config" / "cues" / "techno-festival.json")
     p.add_argument("--music-offset-s", type=float, default=20.0,
                    help="track position at episode t = 0 (20 s: the first drop comes at ~11 s)")
@@ -259,10 +266,13 @@ def main() -> None:
     def detectors():
         if source == "labels":
             return {s: rp.label_detector(identities=oracle) for s in sensors}
-        return {s: rp.image_detector(args.weights, 1280 if kinds[s] == "drone" else 640) for s in sensors}
+        return {s: rp.image_detector(args.weights, args.imgsz or (1280 if kinds[s] == "drone" else 640),
+                                     args.max_det)
+                for s in sensors}
 
     def make_pipeline():
         return rp.Pipeline(episode, detectors(), args.analyzers, args.audit, PostureRule(),
+                           fall_source=args.fall_source,
                            activities="cyclic-motion@1", stage=stage, oracle_ids=oracle,
                            motion_kinds=None if args.motion_kinds == "all"
                            else tuple(k.strip() for k in args.motion_kinds.split(",")))
