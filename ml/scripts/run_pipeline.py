@@ -154,7 +154,8 @@ class OracleTracker:
 
 
 def image_detector(weights: Path, imgsz: int, cache_dir: Path | None = None,
-                   episode_dir: Path | None = None, sensor: str | None = None) -> Callable:
+                   episode_dir: Path | None = None, sensor: str | None = None,
+                   max_det: int = 1000) -> Callable:
     """fp-person-det on a step's image. With cache_dir, detections are read from / written to
     <cache_dir>/<episode>-<episode.json hash>/<sensor>-<imgsz>-<weights hash>.jsonl, one line
     per frame, so the detector runs once per recording, camera, input size and weights; the
@@ -165,7 +166,7 @@ def image_detector(weights: Path, imgsz: int, cache_dir: Path | None = None,
         nonlocal model
         if model is None:
             from festpulse_ml.perception.bridge import UltralyticsDetector
-            model = UltralyticsDetector(str(weights), imgsz=imgsz)
+            model = UltralyticsDetector(str(weights), imgsz=imgsz, max_det=max_det)
         return model(str(step.image))
     if cache_dir is None:
         return run
@@ -215,7 +216,7 @@ class Pipeline:
                  echo: Callable[[str], None] = print, activities: str = "",
                  stage: Callable[[float], StageContext | None] | None = None,
                  oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS,
-                 tracker: str = "ground"):
+                 tracker: str = "ground", fall_source: str = "shape"):
         """motion_kinds: camera kinds that asym-motion and cyclic-motion run on (None: all).
         From a low fixed camera over a dense crowd, boxes of people one behind the other
         overlap and ByteTrack swaps ids, which those rules read as fights and pits; a drone
@@ -246,7 +247,9 @@ class Pipeline:
         self.audit = AuditLog(audit) if audit else None
         self.perception: dict[str, Perception] = {}
         for s, det in detectors.items():
-            self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
+            # fall_source "g2": person_down is the detector's own class, no box-shape rule
+            self.perception[s] = Perception(detector=det,
+                                            posture=None if fall_source == "g2" else posture or PostureRule(),
                                             tracker=OracleTracker() if oracle_ids
                                             else GroundTracker() if tracker == "ground" else Tracker())
         self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}

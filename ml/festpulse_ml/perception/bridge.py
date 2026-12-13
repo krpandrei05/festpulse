@@ -103,14 +103,17 @@ def default_device() -> str:
 class UltralyticsDetector:
     """Local detector: an Ultralytics model on one image (the demo's LocalDetector)."""
 
-    def __init__(self, weights: str, imgsz: int = 640, conf: float = 0.1, device: str = "auto"):
+    def __init__(self, weights: str, imgsz: int = 640, conf: float = 0.1, device: str = "auto",
+                 max_det: int = 1000):
+        """max_det: boxes kept per image; a dense drone frame has ~10,000 people (fp-synth-v3)."""
         if device == "auto":
             device = default_device()
         from ultralytics import YOLO
         self.model, self.imgsz, self.conf, self.device = YOLO(weights), imgsz, conf, device
+        self.max_det = max_det
 
     def __call__(self, image) -> list[Box]:
-        r = self.model.predict(image, imgsz=self.imgsz, conf=self.conf, max_det=1000,
+        r = self.model.predict(image, imgsz=self.imgsz, conf=self.conf, max_det=self.max_det,
                                device=self.device, verbose=False)[0]
         return [Box(*map(float, b), conf=float(c), cls=self.model.names[int(k)])
                 for b, c, k in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())]
