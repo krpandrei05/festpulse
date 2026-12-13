@@ -1,6 +1,6 @@
 # FestPulse: cheatsheet demo 10:00 (3 min + 2 min întrebări)
 
-**Verificat la 08:45:** pe `ml/final` **nu există mulțimea densă în Unity** (BakedCrowd nu e legat la Play) și **nu există `hole-events@1`**. Scena live e cea de noapte cu ~35 de oameni în cadru. Nu spuneți „mulțime densă” și nu promiteți goluri.
+**Verificat la 08:50:** pe `ml/final` **nu există mulțimea densă în Unity** (BakedCrowd nu e legat la Play). Scena live e cea de noapte cu ~35 de oameni în cadru; nu spuneți „mulțime densă”. `hole-events@1` (pit din goluri) e în cod, dar e făcut pentru mulțime densă și e **netestat pe scena actuală**.
 
 ## 1. Pregătire
 Unity deschis pe `sim/fall-across`, scena `FestivalSite` (nu schimba ramura). Codul serverului se ia din worktree-ul `ml-final`. PowerShell:
