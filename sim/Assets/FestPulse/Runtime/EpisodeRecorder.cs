@@ -117,14 +117,16 @@ namespace FestPulse.Sim.Runtime
                 int frame = _written;
                 bool image = frame % ImageEvery == 0;
                 // Live: the capture cameras render only the frames whose image is kept.
-                if (Live) foreach (var c in Cameras) c.Camera.enabled = image && Watching(c.Camera);
+                if (Live) foreach (var c in Cameras) c.Camera.enabled = image && Due(c, frame) && Watching(c.Camera);
                 yield return new WaitForEndOfFrame();
                 var snapshots = people.Select(p => p.Snapshot(precise: !Live || p.Precise)).ToList();
                 foreach (var c in Cameras)
                 {
                     var label = FrameLabeler.Label(Spec(c.Camera), snapshots, occlusion);
                     byte[] jpeg = null;
-                    if (image && (!Live || Watching(c.Camera)))
+                    // Live, so the server keeps up with four cameras: drone-t1 sends 2.5 images a second,
+                    // the others one every 2 s.
+                    if (image && (!Live || Watching(c.Camera) && Due(c, frame)))
                     {
                         var previous = RenderTexture.active;
                         RenderTexture.active = targets[c];
@@ -147,6 +149,8 @@ namespace FestPulse.Sim.Runtime
             Debug.Log($"[EpisodeRecorder] wrote {EpisodeId}: {Cameras.Count} cameras x {LabelFrames} label frames to {datasetRoot}");
             done?.Invoke();
         }
+
+        static bool Due(CaptureCamera c, int frame) => frame % (c.SensorId != "drone-t2-rgb" ? 8 : 20) == 0;  // the server's tracker drops images over 1 s apart
 
         readonly HashSet<int> _fallen = new HashSet<int>();
 
