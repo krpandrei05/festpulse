@@ -175,6 +175,8 @@ def main() -> None:
     p.add_argument("--motion-kinds", default="drone,tethered,free",
                    help="camera kinds asym-motion and cyclic-motion run on, or 'all'")
     p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
+    p.add_argument("--imgsz", type=int, default=None,
+                   help="detector input size for every camera (default: 1280 for drones, 640 otherwise)")
     p.add_argument("--cues", type=Path, default=REPO / "config" / "cues" / "techno-festival.json")
     p.add_argument("--music-offset-s", type=float, default=20.0,
                    help="track position at episode t = 0 (20 s: the first drop comes at ~11 s)")
@@ -211,7 +213,8 @@ def main() -> None:
     def detectors():
         if source == "labels":
             return {s: rp.label_detector(identities=oracle) for s in sensors}
-        return {s: rp.image_detector(args.weights, 1280 if kinds[s] == "drone" else 640) for s in sensors}
+        return {s: rp.image_detector(args.weights, args.imgsz or (1280 if kinds[s] == "drone" else 640))
+                for s in sensors}
 
     def make_pipeline():
         return rp.Pipeline(episode, detectors(), args.analyzers, args.audit, PostureRule(),

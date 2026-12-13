@@ -85,6 +85,30 @@ ml/.venv/bin/python ml/scripts/cues.py gap config/cues --tol 2.0
 
 ---
 
+## G2f – `fp-person-det` 0.2.0-g2f: VisDrone person + fp-synth-v1, two classes, 1280 (13 Dec 2026)
+
+**Setup**
+- Start: fp-person-det 0.1.0. Classes `person`, `person_down`. Trained at imgsz 1280, batch 8, for 1.25 h (Ultralytics `time=1.25`), val off during training, `close_mosaic=2`, Ultralytics 8.4.234, one Colab T4. Weights evaluated: `last.pt`.
+- Train: VisDrone2019-DET train (person, as for 0.1.0) + fp-synth-v1 train, **crowd-checked**: every frame 000000 of fp-synth-v1 has no crowd drawn (all 150 stills, the first image of 38 of 40 clips; `ml/scripts/crowd_check.py`, `ml/results/fp-synth-v1-crowd-check.jsonl`), so those images keep only their people lying, or are left out. People under 30 % visible dropped elsewhere. fp-synth-v1 images: train 1,620, val 211, test 301.
+- The first G2 run, on the unchecked set (thousands of labels on bare ground), was discarded.
+- Evaluation: VisDrone2019-DET val with the G0 code (as S1); fp-synth-v1 **test** (never trained on; includes drones at 110–125 m, night only), crowd-checked like train, Ultralytics val at 1280 with `max_det=5000`, per class and as one class ("any person", `single_cls`).
+- Code: `ml/notebooks/g2_synth_visdrone_colab.ipynb`, branch `ml/synth-v1` at `e52c41e`. Weights: `ml/models/fp-person-det/0.2.0-g2f/card.yaml` (not released).
+
+| set | imgsz | class | AP50 G2f | AP50 0.1.0 |
+|:---|---:|:---|---:|---:|
+| VisDrone val | 1280 | person | 0.627 | **0.658** |
+| VisDrone val | 640 | person | 0.402 | **0.502** |
+| fp-synth-v1 test | 1280 | any person | **0.349** | 0.070 |
+| fp-synth-v1 test | 1280 | person_down | **0.485** | – (no such class) |
+
+**Reading**
+- **G2f does not pass the bar set at S1** (no worse on VisDrone val): −0.031 at 1280 and −0.100 at 640. On real drone images it is a little weaker at 1280 and much weaker at 640.
+- On Unity night frames it is far better: any person 0.070 → 0.349, and it now detects people lying directly (person_down 0.485), which 0.1.0 cannot.
+- So G2f is not a replacement for 0.1.0 in general. It can serve the simulator demo at 1280 on every camera, where 640 is weak. Main stays on 0.1.0.
+- fp-synth-v1 is night only, one scene, and its test shares that scene with train: the synthetic gain says nothing yet about a real festival.
+
+---
+
 ## G1 – Detectors on Unity frames: `contracts/dataset-sample` (12 Dec 2026)
 
 **Setup**
