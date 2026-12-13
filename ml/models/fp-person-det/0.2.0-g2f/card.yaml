@@ -19,4 +19,4 @@ metrics:
 weights:
   file: weights.pt             # git-ignored; copy g2f-last.pt here
   release: null                # not released
-  sha256: null                 # to fill from the file (starts cc7c52c3)
+  sha256: cc7c52c31c1c98e6025fae0d4201db9802c07925b9a65811b8f074b78a091891
