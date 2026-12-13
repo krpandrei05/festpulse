@@ -36,7 +36,8 @@ class DemoSite:
         self.barrier = [tuple(p) for p in data["barrier"]]
         self.exits = data["exits"]
         self.zones = data.get("zones", [])          # outlines, from config/site.yaml only
-        self.landmarks = data.get("landmarks", [])
+        # the live site files (sim/demo/site_festival.yaml) list none: use the site plan's
+        self.landmarks = data.get("landmarks") or _plan_landmarks()
         self.teams = [{"id": tid, "name": t.get("label", teams[tid].get("name", tid)),
                        "role": teams[tid]["role"], "zones": teams[tid]["zones"],
                        "x": float(t["at"][0]), "y": float(t["at"][1])}
@@ -105,6 +106,16 @@ class DemoSite:
                 busy.add(r.team_id)
             out[inc["id"]] = r
         return out
+
+
+SITE_PLAN = Path(__file__).resolve().parents[2] / "config" / "site.yaml"
+
+
+def _plan_landmarks(site_yaml: Path = SITE_PLAN) -> list[dict]:
+    """The landmarks of config/site.yaml (sound tower, gates), for place() in words."""
+    if not site_yaml.exists():
+        return []
+    return yaml.safe_load(site_yaml.read_text(encoding="utf-8")).get("landmarks", [])
 
 
 def _from_site(site_yaml: Path, data: dict) -> dict:

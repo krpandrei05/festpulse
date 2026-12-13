@@ -18,6 +18,7 @@
    `--site` e obligatoriu: fără el nu apare ambulanța pe ecran. La fiecare Play nou, repornește serverul.
 3. Browser: **http://localhost:8765/** (tema verde e implicită), apoi **F11** pentru ecran complet.
 4. Click pe **Turn sound on** (fără click, browserul nu dă sunet).
+5. Telefonul medicului: a doua fereastră pe **http://localhost:8765/field**, îngustă, lângă ecranul de control. Alege **Medic**, apoi **Ambulance (main gate)** (click-ul pornește și sunetul). La **Confirm** pe ecranul de control, echipa propusă e trimisă și telefonul vibrează; medicul apasă **Accept → On my way → Arrived → Resolved**. Detalii: `apps/field-web/README.md`.
 
 ## Taste în Unity (întâi click în fereastra Game)
 | Tastă | Ce face |

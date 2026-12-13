@@ -7,6 +7,10 @@ barrier: [[-11, 35], [11, 35]]                          # front-of-stage barrier
 exits:
   - {id: exit-west, name: West exit, at: [-13, 22]}
   - {id: exit-east, name: East exit, at: [13, 22]}
+# Landmarks for the place in words ("13 m right of Sound tower"); facing = the way the
+# tower looks, towards the stage (degrees clockwise from north).
+landmarks:
+  - {id: foh-demo, name: Sound tower, point: [-8, 28], facing: 0}
 # Base positions and short screen labels of the teams in config/teams.yaml (only those
 # placed here are shown); which zones a team serves comes from teams.yaml.
 teams:

@@ -43,6 +43,34 @@ from festpulse_ml.data.synth import SynthDataset                   # noqa: E402
 from festpulse_ml.perception.posture import PostureRule            # noqa: E402
 
 COMMANDS = ("confirm", "dismiss", "resolve")
+# The field phone (apps/field-web, at /field) sends its team's steps with an "actor"; central's
+# IncidentFlow decides who may do what (architecture §7.6).
+FIELD_COMMANDS = ("ack", "en_route", "on_scene", "resolve")
+FIELD_ROLES = ("medic", "security", "steward", "fire")
+FIELD_PAGE = REPO / "apps" / "field-web" / "index.html"
+
+
+def field_actor(msg: dict) -> dict | None:
+    """The field team a command comes from, or None for the control screen."""
+    actor = msg.get("actor")
+    if actor is None:
+        return None
+    if not isinstance(actor, dict) or actor.get("role") not in FIELD_ROLES or not isinstance(actor.get("team_id"), str):
+        raise ValueError(f"bad actor {actor!r}")
+    if msg.get("cmd") not in FIELD_COMMANDS:
+        raise ValueError(f"{msg.get('cmd')!r} is not a field command")
+    return {"role": actor["role"], "team_id": actor["team_id"]}
+
+
+def dispatch_proposed(pipeline, site: DemoSite | None, incident_id: str, user: str) -> str | None:
+    """Dispatch the team the control card proposes ("Ambulance (main gate) · 35 s") right after
+    the operator confirms: the confirm accepts the proposal, so the phone gets the alert."""
+    if site is None:
+        return None
+    snap = pipeline.snapshot()
+    open_ = [i for i in snap["incidents"] if i["state"] not in ("resolved", "handed_over", "dismissed")]
+    r = site.assign(open_, snap["zone"], pipeline.grids[-1] if pipeline.grids else None).get(incident_id)
+    return None if r is None else pipeline.command("dispatch", incident_id, user=user, team_id=r.team_id)
 
 
 def sensor_names(path: Path = REPO / "config" / "sensors.yaml") -> dict[str, str]:
@@ -164,9 +192,10 @@ def page_response(path: str, frame: callable = lambda sensor: None,
         body = Path(image).read_bytes()
         return Response(200, "OK", Headers({"Content-Type": "image/jpeg", "Content-Length": str(len(body)),
                                             "Cache-Control": "no-store"}), body)
-    page = {"/": "index.html", "/index.html": "index.html", "/classic": "classic.html"}.get(path.split("?")[0])
-    if page:                                                       # /classic: the previous screen
-        body = (HERE / page).read_bytes()
+    page = {"/": HERE / "index.html", "/index.html": HERE / "index.html", "/classic": HERE / "classic.html",
+            "/field": FIELD_PAGE}.get(path.split("?")[0])
+    if page and page.exists():                                     # /classic: the previous screen
+        body = page.read_bytes()
         return Response(200, "OK", Headers({"Content-Type": "text/html; charset=utf-8",
                                             "Content-Length": str(len(body)),
                                             "Cache-Control": "no-store"}), body)
@@ -183,10 +212,13 @@ async def main_async(runner: Runner, host: str, port: int, site: DemoSite | None
             async for raw in ws:
                 try:
                     msg = json.loads(raw)
-                    if msg.get("cmd") not in COMMANDS:
+                    actor = field_actor(msg)
+                    if actor is None and msg.get("cmd") not in COMMANDS:
                         raise ValueError(f"unknown command {msg.get('cmd')!r}")
-                    err = runner.pipeline.command(msg["cmd"], str(msg["incident_id"]),
-                                                  user=str(msg.get("user", "operator")))
+                    incident_id, user = str(msg["incident_id"]), str(msg.get("user", "operator"))
+                    err = runner.pipeline.command(msg["cmd"], incident_id, user=user, actor=actor)
+                    if err is None and msg["cmd"] == "confirm":
+                        err = dispatch_proposed(runner.pipeline, site, incident_id, user)
                 except (ValueError, KeyError, json.JSONDecodeError) as e:
                     err = str(e)
                 await ws.send(json.dumps({"type": "result", "request": msg if isinstance(msg, dict) else None,
