@@ -327,3 +327,65 @@ def test_the_crop_at_detection_is_the_person_down_nearest_the_incident(demo):
     assert crop and crop["sensor"] == s and crop["image"] == "frame.jpg"
     down = [t for t in obs.tracks if t.box.cls == "person_down"]
     assert [round(down[0].box.x1)] == crop["box"][:1] or any(round(t.box.x1) == crop["box"][0] for t in down)
+
+
+def _load_server():
+    spec = importlib.util.spec_from_file_location("demo_server", ROOT / "ml" / "demo" / "server.py")
+    srv = importlib.util.module_from_spec(spec)
+    sys.modules["demo_server"] = srv
+    spec.loader.exec_module(srv)
+    return srv
+
+
+def test_a_field_team_takes_its_incident_from_dispatch_to_resolved(tmp_path):
+    pytest.importorskip("websockets")
+    srv = _load_server()
+    root, ep = write_demo(tmp_path)
+    ds = SynthDataset(root)
+    p = rp.Pipeline(ds.episode(ep), {"c0": rp.label_detector(identities=True)}, rp.DEFAULT_ANALYZERS,
+                    echo=lambda s: None, activities="cyclic-motion@1", oracle_ids=True)
+    for step in rp.replay(ds, ep, ["c0"], "labels"):
+        p.feed(step)
+    p.finish()
+    site = DemoSite(SITE, TEAMS)
+    fall = min((i for i, inc in p.incidents.items() if rp._v(inc.type) == "fallen_person"),
+               key=lambda i: int(i.split("-")[1]))
+
+    assert p.command("confirm", fall) is None
+    assert srv.dispatch_proposed(p, site, fall, "op-1") is None          # the card's proposal
+    inc = next(i for i in p.snapshot()["incidents"] if i["id"] == fall)
+    team = inc["teams"][0]
+    assert inc["state"] == "dispatched" and team.startswith("medic-")
+    other = "medic-1" if team == "medic-2" else "medic-2"
+    medic = {"role": "medic", "team_id": team}
+
+    assert p.command("ack", fall, actor={"role": "medic", "team_id": other}).startswith("forbidden")
+    assert p.command("on_scene", fall, actor=medic).startswith("invalid_state")
+    for cmd in ("ack", "en_route", "on_scene", "resolve"):
+        assert p.command(cmd, fall, actor=medic) is None
+    inc = next(i for i in p.snapshot()["incidents"] if i["id"] == fall)
+    assert [e["state"] for e in inc["timeline"]] == ["detected", "confirmed", "dispatched", "acknowledged",
+                                                      "en_route", "on_scene", "resolved"]
+    assert [e["role"] for e in inc["timeline"][3:]] == ["medic"] * 4
+    ts = [e["t"] for e in inc["timeline"]]
+    assert ts == sorted(ts)
+
+
+def test_field_commands_need_a_field_role_and_team():
+    srv = _load_server()
+    assert srv.field_actor({"cmd": "confirm", "incident_id": "inc-1"}) is None       # the control screen
+    assert srv.field_actor({"cmd": "ack", "actor": {"role": "medic", "team_id": "medic-1"}}) == \
+        {"role": "medic", "team_id": "medic-1"}
+    for bad in ({"cmd": "confirm", "actor": {"role": "medic", "team_id": "medic-1"}},
+                {"cmd": "ack", "actor": {"role": "control", "team_id": "medic-1"}},
+                {"cmd": "ack", "actor": {"role": "medic"}}):
+        with pytest.raises(ValueError):
+            srv.field_actor(bad)
+    assert srv.page_response("/field").status_code in (200, 404)    # 404 only without apps/field-web
+
+
+def test_places_come_from_the_site_plan_when_the_site_file_lists_no_landmarks():
+    demo = DemoSite(SITE, TEAMS)
+    assert demo.place(4.5, 32.0, "main-front") == "main-front · 13 m right of Sound tower"
+    festival = DemoSite(ROOT / "sim" / "demo" / "site_festival.yaml", TEAMS)
+    assert "Main stage sound tower" in festival.place(228.7 + 10, 306.1, "main-golden")

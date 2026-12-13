@@ -301,15 +301,18 @@ class Pipeline:
             self.grids.popleft()
         return {self.episode.zone: list(self.grids)}
 
-    def command(self, cmd: str, incident_id: str, user: str = "operator", **args) -> str | None:
-        """An operator's command to central (role control); returns the rejection, if any."""
+    def command(self, cmd: str, incident_id: str, user: str = "operator", actor: dict | None = None,
+                **args) -> str | None:
+        """A command to central, by the operator (role control) unless `actor` names a field team
+        ({"role": "medic", "team_id": "medic-1"}); returns the rejection, if any."""
         with self.lock:
             if self.now is None:
                 return "no data yet"
             now_ms = round(self.now * 1000)
+            who = {"role": "control", "user": user} if actor is None else {**actor, "user": user}
             c = Command(v=1, ts=now_ms, request_id=f"req-{next(self._requests)}",
-                        client_id="control-demo", incident_id=incident_id, cmd=cmd, args=args,
-                        actor={"role": "control", "user": user})
+                        client_id="control-demo" if actor is None else f"field-{actor.get('team_id')}",
+                        incident_id=incident_id, cmd=cmd, args=args, actor=who)
             out = self.flow.command(c, now_ms)
             self._show(out, self.now)
             return out.errors[0][1].error if out.errors else None
@@ -340,6 +343,9 @@ class Pipeline:
                           "raised_by": i.raised_by, "x": i.location.ground[0], "y": i.location.ground[1],
                           "sigma": i.location.sigma_m, "sources": [x.sensor_id for x in i.sources],
                           "t_first": round(i.timeline[0].ts / 1000 - EPOCH0, 1) if i.timeline else None,
+                          "timeline": [{"state": e.state, "t": round(e.ts / 1000 - EPOCH0, 1),
+                                        "role": e.actor.role} for e in i.timeline],
+                          "teams": [a.team_id for a in i.assignments],
                           "crop": {k: v for k, v in self.crops[i.incident_id].items() if k != "image"}
                           if i.incident_id in self.crops else None}
                          for i in self.incidents.values()]
