@@ -1,0 +1,57 @@
+dataset: fp-synth-v1
+seed: 2026
+strata:
+  fallen_person:
+    tuning: 13
+    verification: 12
+  fallen_person high-drone:
+    tuning: 0
+    verification: 1
+  none:
+    tuning: 6
+    verification: 7
+  none high-drone:
+    tuning: 1
+    verification: 0
+tuning:
+- ep-0001
+- ep-0010
+- ep-0015
+- ep-0017
+- ep-0019
+- ep-0031
+- ep-0039
+- ep-0042
+- ep-0065
+- ep-0082
+- ep-0090
+- ep-0095
+- ep-0097
+- ep-0107
+- ep-0116
+- ep-0139
+- ep-0142
+- ep-0156
+- ep-0177
+- ep-0178
+verification:
+- ep-0007
+- ep-0023
+- ep-0051
+- ep-0054
+- ep-0076
+- ep-0081
+- ep-0103
+- ep-0128
+- ep-0129
+- ep-0130
+- ep-0131
+- ep-0132
+- ep-0133
+- ep-0136
+- ep-0138
+- ep-0143
+- ep-0165
+- ep-0167
+- ep-0187
+- ep-0189

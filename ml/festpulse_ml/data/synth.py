@@ -32,7 +32,7 @@ class SynthDataset:
     def episode(self, episode_id: str) -> Episode:
         return Episode.model_validate_json(self._ep(episode_id).joinpath("episode.json").read_text())
 
-    @lru_cache(maxsize=64)
+    @lru_cache(maxsize=4)   # one camera of a dense clip is ~2 GB parsed (fp-synth-v1: 171 MB of JSON)
     def labels(self, episode_id: str, sensor_id: str) -> tuple[LabelLine, ...]:
         path = self._ep(episode_id) / "cams" / sensor_id / "labels.jsonl"
         return tuple(LabelLine.model_validate_json(line)
