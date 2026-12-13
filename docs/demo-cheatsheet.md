@@ -1,8 +1,10 @@
 # FestPulse: cheatsheet demo 10:00 (3 min + 2 min întrebări)
 
-**09:11, ce e valabil acum (bate restul fișei):** scena are mulțime densă în fața scenei și rară în spate. Server: comanda „Live dens” cu `lying-persistence@1,density-threshold@1,hole-events@1` (fără `cyclic-motion@1`: dădea pit fals).
-- **F** (drona la start, tasta **0**): alertă în ~7 s, probată.
-- **M** (întâi **9**, drona peste pit): golul și alergătorii **se văd în camera dronei**, dar **pit-ul nu apare pe hartă**. Pentru pit pe hartă arătăm tab-ul `:8766`.
+**Rularea finală (13 dec., bate restul fișei):** mulțime densă în fața scenei, rară în spate, patru drone cu cameră (`t2`–`t4` fixe, `t1` pilotabilă). La comanda serverului live se adaugă `--motion-kinds drone` (pit-ul e căutat doar pe `t4`; fără opțiune ecranul rămâne în urmă):
+```powershell
+& $py ml\demo\server.py --live "$repo\sim\Recordings\live\episodes\ep-live" --site sim\demo\site_festival.yaml --weights "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1,hole-events@1" --motion-kinds drone --host 0.0.0.0 --audit "$env:TEMP\fp-audit.jsonl"
+```
+**M** deschide pit-ul sub `t4`, pe stânga; apare pe hartă după câteva secunde. **F**: alertă în ~8 s (în **0** stă `t1`).
 
 **Verificat la 08:50:** pe `ml/final` **nu există mulțimea densă în Unity** (BakedCrowd nu e legat la Play). Scena live e cea de noapte cu ~35 de oameni în cadru; nu spuneți „mulțime densă”. `hole-events@1` (pit din goluri) e în cod, dar e făcut pentru mulțime densă și e **netestat pe scena actuală**.
 
