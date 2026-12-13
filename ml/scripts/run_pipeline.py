@@ -80,12 +80,15 @@ class Step:
 
 # --- sources ---------------------------------------------------------------------------------
 
-def replay(ds: SynthDataset, episode_id: str, sensors: list[str], source: str) -> Iterator[Step]:
-    """Every camera's frames of one episode, in time order."""
+def replay(ds: SynthDataset, episode_id: str, sensors: list[str], source: str,
+           image_lines_only: bool = False) -> Iterator[Step]:
+    """Every camera's frames of one episode, in time order. image_lines_only keeps, for the
+    labels source too, only the lines that have an image (fp-synth-v1: the other lines carry
+    stale ground points and keypoints for the person falling)."""
     steps = []
     for s in sensors:
         for line in ds.labels(episode_id, s):
-            if source == "images" and not line.has_image:
+            if (source == "images" or image_lines_only) and not line.has_image:
                 continue
             image = ds.image_path(episode_id, s, line.frame_idx) if line.has_image else None
             steps.append(Step(s, line, image))
@@ -133,13 +136,15 @@ def follow(folder: Path, sensors: list[str], source: str, poll_s: float = 0.2,
 
 # --- the chain -------------------------------------------------------------------------------
 
-def label_detector(conf: float = 0.9, identities: bool = False) -> Callable:
+def label_detector(conf: float = 0.9, identities: bool = False, min_visible: float = 0.0) -> Callable:
     """Detector stand-in: the label boxes of the frame, as upright persons (posture is
     decided by the bridge's box-shape rule, as for a real detector). With identities, each
-    box comes with the simulator's person id, for `OracleTracker`."""
+    box comes with the simulator's person id, for `OracleTracker`. min_visible drops people
+    mostly hidden (renderer-bounds boxes ignore occlusion; a detector would not see them)."""
     def detect(step: Step) -> list:
-        boxes = [Box(*p.bbox, conf=conf, cls="person") for p in step.line.people]
-        return list(zip([p.pid for p in step.line.people], boxes)) if identities else boxes
+        people = [p for p in step.line.people if p.visible_frac >= min_visible]
+        boxes = [Box(*p.bbox, conf=conf, cls="person") for p in people]
+        return list(zip([p.pid for p in people], boxes)) if identities else boxes
     return detect
 
 

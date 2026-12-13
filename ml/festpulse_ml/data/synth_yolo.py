@@ -21,11 +21,15 @@ def class_of(posture: str) -> int:
 
 
 def build_yolo(ds: SynthDataset, dst: str | Path, splits: list[str] | None = None,
-               min_visible: float = 0.0, link: bool = False) -> dict[str, dict[str, int]]:
+               min_visible: float = 0.0, link: bool = False,
+               crowd_drawn: dict[tuple[str, str, int], bool] | None = None) -> dict[str, dict[str, int]]:
     """Write <dst>/images/<split>/, <dst>/labels/<split>/ and <dst>/data.yaml.
 
     min_visible drops people with a smaller visible_frac (useful while boxes are
     `bounds`, which ignore occlusion). link=True symlinks images instead of copying.
+    crowd_drawn, from crowd_check.py, {(episode, sensor, frame): drawn}: an image whose crowd
+    was not drawn keeps only its people lying (every one: their visible_frac counts the
+    undrawn crowd as cover), and is left out when it has none.
     Returns per split: images, boxes and person_down boxes written.
     """
     dst = Path(dst)
@@ -37,6 +41,9 @@ def build_yolo(ds: SynthDataset, dst: str | Path, splits: list[str] | None = Non
         lbl_dir.mkdir(parents=True, exist_ok=True)
         n_img = n_box = n_down = 0
         for ep, cam, line, image in ds.image_frames(split):
+            drawn = True if crowd_drawn is None else crowd_drawn[(ep.episode_id, cam.sensor_id, line.frame_idx)]
+            if not drawn and not any(p.posture == "down" for p in line.people):
+                continue
             stem = f"{ep.episode_id}_{cam.sensor_id}_{line.frame_idx:06d}"
             target = img_dir / f"{stem}{image.suffix}"
             if link:
@@ -46,7 +53,9 @@ def build_yolo(ds: SynthDataset, dst: str | Path, splits: list[str] | None = Non
                 shutil.copy2(image, target)
             rows = []
             for p in line.people:
-                if p.visible_frac < min_visible:
+                if not drawn and p.posture != "down":
+                    continue
+                if drawn and p.visible_frac < min_visible:
                     continue
                 cls = class_of(p.posture)
                 new = to_yolo_lines([p.bbox], cam.width, cam.height, cls=cls)

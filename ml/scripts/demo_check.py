@@ -60,12 +60,12 @@ def episodes(path: Path) -> list[tuple[SynthDataset, str]]:
     return [(ds, e) for e in ds.episode_ids()]
 
 
-def event_place(ds: SynthDataset, ep, event) -> tuple[float, float] | None:
+def event_place(ds: SynthDataset, ep, event, image_lines_only: bool = False) -> tuple[float, float] | None:
     """Where an event is: its centre, or the mean ground of its people at its start."""
     if event.center is not None:
         return tuple(event.center)
     for cam in ep.cameras:
-        lines = ds.labels(ep.episode_id, cam.sensor_id)
+        lines = [l for l in ds.labels(ep.episode_id, cam.sensor_id) if l.has_image or not image_lines_only]
         line = min(lines, key=lambda l: abs(l.t - event.t_start), default=None)
         pts = [p.ground for p in (line.people if line else []) if p.pid in event.person_ids]
         if pts:
@@ -76,17 +76,19 @@ def event_place(ds: SynthDataset, ep, event) -> tuple[float, float] | None:
 def run_episode(ds: SynthDataset, episode_id: str, source: str = "images",
                 analyzers: str = LIVE_ANALYZERS, weights: Path = rp.DEFAULT_WEIGHTS,
                 imgsz: int | None = None, jitter_px: float = 0.0, miss: float = 0.0,
-                seed: int = 0, tracker: str = "ground", cache_dir: Path | None = None) -> rp.Pipeline:
+                seed: int = 0, tracker: str = "ground", cache_dir: Path | None = None,
+                image_lines_only: bool = False, min_visible: float = 0.0) -> rp.Pipeline:
     ep = ds.episode(episode_id)
     sensors = [c.sensor_id for c in ep.cameras]
     if source == "labels":
-        detectors = {s: noisy(rp.label_detector(), jitter_px, miss, seed) for s in sensors}
+        detectors = {s: noisy(rp.label_detector(min_visible=min_visible), jitter_px, miss, seed)
+                     for s in sensors}
     else:
         detectors = {c.sensor_id: image_detectors(ds, episode_id, c, weights, imgsz, cache_dir)
                      for c in ep.cameras}
     p = rp.Pipeline(ep, detectors, analyzers, None, PostureRule(), echo=lambda s: None,
                     activities="cyclic-motion@1", tracker=tracker)
-    for step in rp.replay(ds, episode_id, sensors, source):
+    for step in rp.replay(ds, episode_id, sensors, source, image_lines_only):
         p.feed(step)
     p.finish()
     return p
@@ -115,14 +117,14 @@ def noisy(detect, jitter_px: float, miss: float, seed: int):
 
 
 def score(ds: SynthDataset, episode_id: str, p: rp.Pipeline, fall_s: float, fight_s: float,
-          near_m: float) -> Result:
+          near_m: float, image_lines_only: bool = False) -> Result:
     ep = ds.episode(episode_id)
     incidents = sorted(p.snapshot()["incidents"], key=lambda i: i["t_first"] if i["t_first"] is not None else 1e9)
     used: set[str] = set()
     res = Result(episode_id, ep.duration_s / 60)
     for kind, limit, out in (("fallen_person", fall_s, res.falls), ("fight", fight_s, res.fights)):
         for ev in (e for e in ep.events if e.type == kind):
-            at = event_place(ds, ep, ev)
+            at = event_place(ds, ep, ev, image_lines_only)
             hit = next((i for i in incidents if i["id"] not in used and i["type"] == kind
                         and i["t_first"] is not None and ev.t_start <= i["t_first"] <= ev.t_start + limit
                         and (at is None or math.dist((i["x"], i["y"]), at) <= near_m + i["sigma"])), None)
@@ -181,6 +183,13 @@ def main() -> None:
     p.add_argument("--jitter-px", type=float, default=0.0, help="labels source: box edge noise, px")
     p.add_argument("--miss", type=float, default=0.0, help="labels source: share of boxes dropped")
     p.add_argument("--tracker", choices=("bytetrack", "ground"), default="ground")
+    p.add_argument("--image-lines-only", action="store_true",
+                   help="labels source: only lines with an image (fp-synth-v1: 1 frame/s)")
+    p.add_argument("--min-visible", type=float, default=0.0,
+                   help="labels source: drop people less visible than this (0.3 as for G2)")
+    p.add_argument("--split", type=Path, help="split yaml (split_tuning.py): its parts become sets")
+    p.add_argument("--dataset", type=Path, help="dataset root the --split episodes are in")
+    p.add_argument("--parts", nargs="*", default=["tuning"], help="--split parts to run")
     p.add_argument("--fall-s", type=float, default=15.0, help="a fall is caught within this of its start")
     p.add_argument("--fight-s", type=float, default=5.0, help="a fight is caught within this of its start")
     p.add_argument("--near-m", type=float, default=3.0)
@@ -191,6 +200,10 @@ def main() -> None:
     sets = yaml.safe_load(args.sets.read_text(encoding="utf-8")) if args.sets else {}
     if args.recordings:
         sets = {**sets, "given": [str(r) for r in args.recordings]}
+    if args.split:
+        split = yaml.safe_load(args.split.read_text(encoding="utf-8"))
+        root = args.dataset or p.error("--split needs --dataset")
+        sets = {**sets, **{part: [str(root / "episodes" / e) for e in split[part]] for part in args.parts}}
     if not sets:
         p.error("give recordings or --sets")
     report = {}
@@ -201,8 +214,10 @@ def main() -> None:
                 started = time.monotonic()
                 pipe = run_episode(ds, e, args.source, args.analyzers, args.weights, args.imgsz,
                                    args.jitter_px, args.miss, tracker=args.tracker,
-                                   cache_dir=args.detections_cache)
-                r = score(ds, e, pipe, args.fall_s, args.fight_s, args.near_m)
+                                   cache_dir=args.detections_cache,
+                                   image_lines_only=args.image_lines_only, min_visible=args.min_visible)
+                r = score(ds, e, pipe, args.fall_s, args.fight_s, args.near_m, args.image_lines_only)
+                ds.labels.cache_clear()     # a dense clip's labels are ~2 GB parsed per camera
                 results.append(r)
                 lat = lambda xs: " ".join("–" if l is None else f"{l:g}s" for _, l in xs) or "none"  # noqa: E731
                 print(f"  [{name}] {e}: {r.minutes:.1f} min · falls {lat(r.falls)} · fights {lat(r.fights)}"
@@ -212,7 +227,8 @@ def main() -> None:
         report[name] = t
         print(f"[{name}] falls {t['falls_caught']}/{t['falls']} · fights {t['fights_caught']}/{t['fights']}"
               f" (≤ {args.fight_s:g} s) · false alarms {t['false_per_min']}/min"
-              f" · false fights {t['false_fights_per_10min']}/10 min · {t['minutes']} min")
+              f" · false fights {t['false_fights_per_10min']}/10 min · {t['minutes']} min"
+              + (" · 1 frame/s (image lines only)" if args.image_lines_only else ""))
     if args.save:
         args.save.write_text(json.dumps(report, indent=1), encoding="utf-8")
     if args.baseline:
