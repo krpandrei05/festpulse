@@ -10,7 +10,7 @@ Get-FileHash "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" -Algorithm SHA
 & $py -c "import torch; print(torch.cuda.is_available())"                             # True
 ```
 1. Unity **Play**, aștepți ~10 s (să existe cadre în `ep-live`).
-2. Server, **scena actuală** (testat la 08:54: M apare, F alertă în ~7 s):
+2. Server, **scena actuală** (08:54: M apare cu această comandă; F, alertă în ~7 s, probat fără `cyclic-motion@1`):
 ```powershell
 & $py ml\demo\server.py --live "$repo\sim\Recordings\live\episodes\ep-live" --site sim\demo\site_festival.yaml --weights "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1,hole-events@1,cyclic-motion@1" --host 0.0.0.0 --audit "$env:TEMP\fp-audit.jsonl"
 ```
