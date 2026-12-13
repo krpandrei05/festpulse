@@ -14,7 +14,7 @@ Get-FileHash "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" -Algorithm SHA
 ```powershell
 & $py ml\demo\server.py --live "$repo\sim\Recordings\live\episodes\ep-live" --site sim\demo\site_festival.yaml --weights "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" --host 0.0.0.0 --audit "$env:TEMP\fp-audit.jsonl"
 ```
-*Doar pe scenă densă (comanda „Live dens”): adaugi `--max-det 8000 --analyzers "lying-persistence@1,density-threshold@1"`; atunci M nu mai apare.*
+*Doar pe scenă densă (comanda „Live dens”): adaugi `--max-det 8000 --analyzers "lying-persistence@1,density-threshold@1,hole-events@1"`; atunci M nu mai apare.*
 
 3. Browser `http://localhost:8765/` → **Turn sound on** → F11.
 4. Telefon: `http://192.168.100.119:8765/field` → **Medic** → **Ambulance (main gate)** (IP-ul: `ipconfig`).
