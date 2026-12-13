@@ -27,9 +27,10 @@ Get-FileHash "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" -Algorithm SHA
 | **2** / **3** | drona de patrulare din spate / ce vede drona T1 |
 | **F** | om căzut (loc fix, de-a curmezișul lui T1); ambulanța din Unity pleacă singură |
 | **M** | pornește / oprește pit-ul (oprește-l înainte de F) |
+| **săgeți**, **R/V**, **Z/X**, **0** | zbori T1: mutare, sus/jos, rotire, înapoi la loc |
 | **B** | **nu apăsa**: bătaia din Unity nu e detectată |
 
-T1 **stă pe loc la 14 m**, nu zboară. După F sau M, rămâi 10 s pe vedere.
+Zbori T1 din vederea **3** (10–25 m). **Înainte de F sau M apeși 0** și stai 10 s: căderea e testată doar din poziția de start. M deschide un gol de ~7 m, iar oamenii aleargă pe margine (cod local pe laptopul lui Andrei, detecție netestată).
 
 ## 3. Scenariul
 | Timp, cine | Fac / se vede | Spunem |
