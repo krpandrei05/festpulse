@@ -64,3 +64,19 @@ Andrei splits the work over several chats and does not want one chat to take eve
 - `mattpocock-skills:codebase-design`: before laying out `services/` for #9 [A6].
 - `mattpocock-skills:domain-modeling`: if new terms belong in `CONTEXT.md`.
 - `mattpocock-skills:handoff`: at the end of a session, typed by the user; save only to `docs/handoff-a.md`.
+
+## Update 13 Dec: role views for the demo, web instead of Unity (branch `sim/a16-field-web`, not committed)
+
+- **Deviation from plan Phase 6 (#20, #21):** the Unity apps were not started, so the Field phone is a web page, `apps/field-web/index.html`, served by S's demo server at `/field` (same websocket as the control screen). No MQTT, no APK. Details and known debt: `apps/field-web/README.md`.
+- The medic flow works end to end (checked in a browser on `--demo`): Confirm on the control screen dispatches the proposed team, the phone shakes and beeps, the team taps Accept → On my way → Arrived → Resolved; each step has its timer and lands in central's timeline as the team.
+- Changes in `ml/` (S's): field commands with a team actor, auto-dispatch on confirm, `/field`, incident `timeline` and `teams` in the snapshot, landmarks from `config/site.yaml` when the site file has none (the live festival site had none: the place in words was only the zone), a demo landmark. Tests in `ml/tests/test_control_demo.py` (23 pass). **S reviews them before they reach `main`**; the patch applies on `ml/integrate`, with only the test file's end in conflict (both appended tests).
+- Not tested on `ep-live`: the live detector needs the GPU, busy with the Unity export.
+- Debt: the demo server belongs in `services/` and the apps on MQTT (architecture §6.7); "On scene" is a tap, not set by position.
+
+**Run it without touching Unity's episodes** (worktree code, `ml\.venv` only read, labels only so no GPU, port 8767 so the demo servers on 8765 (live) and 8766 (synthetic) stay free):
+```powershell
+$wt = "C:\Users\Admin\Desktop\UPB_CTI\Hackathons\Hackstage 2026\FestPulse\festpulse\.claude\worktrees\sim-a16-field-web"
+$env:PYTHONPATH = "$wt\ml;$wt\ml\scripts;$wt\contracts\python;$wt\services\central"
+& "C:\Users\Admin\Desktop\UPB_CTI\Hackathons\Hackstage 2026\FestPulse\festpulse\ml\.venv\Scripts\python.exe" "$wt\ml\demo\server.py" --demo --port 8767
+```
+Then `http://localhost:8767/field` (phone) and `http://localhost:8767/` (control). The synthetic fall comes at ~31 s and the episode ends at 90 s: sign in as Medic M2 first.
