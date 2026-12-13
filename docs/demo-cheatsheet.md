@@ -1,5 +1,9 @@
 # FestPulse: cheatsheet demo 10:00 (3 min + 2 min întrebări)
 
+**09:11, ce e valabil acum (bate restul fișei):** scena are mulțime densă în fața scenei și rară în spate. Server: comanda „Live dens” cu `lying-persistence@1,density-threshold@1,hole-events@1` (fără `cyclic-motion@1`: dădea pit fals).
+- **F** (drona la start, tasta **0**): alertă în ~7 s, probată.
+- **M** (întâi **9**, drona peste pit): golul și alergătorii **se văd în camera dronei**, dar **pit-ul nu apare pe hartă**. Pentru pit pe hartă arătăm tab-ul `:8766`.
+
 **Verificat la 08:50:** pe `ml/final` **nu există mulțimea densă în Unity** (BakedCrowd nu e legat la Play). Scena live e cea de noapte cu ~35 de oameni în cadru; nu spuneți „mulțime densă”. `hole-events@1` (pit din goluri) e în cod, dar e făcut pentru mulțime densă și e **netestat pe scena actuală**.
 
 ## 1. Pregătire
