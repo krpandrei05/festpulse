@@ -10,11 +10,11 @@ Get-FileHash "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" -Algorithm SHA
 & $py -c "import torch; print(torch.cuda.is_available())"                             # True
 ```
 1. Unity **Play**, aștepți ~10 s (să existe cadre în `ep-live`).
-2. Server, **scena actuală** (pit-ul rămâne vizibil):
+2. Server, **scena actuală** (testat la 08:54: M apare, F alertă în ~7 s):
 ```powershell
-& $py ml\demo\server.py --live "$repo\sim\Recordings\live\episodes\ep-live" --site sim\demo\site_festival.yaml --weights "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" --host 0.0.0.0 --audit "$env:TEMP\fp-audit.jsonl"
+& $py ml\demo\server.py --live "$repo\sim\Recordings\live\episodes\ep-live" --site sim\demo\site_festival.yaml --weights "$repo\ml\models\fp-person-det\0.2.0-g2f\weights.pt" --max-det 8000 --analyzers "lying-persistence@1,density-threshold@1,hole-events@1,cyclic-motion@1" --host 0.0.0.0 --audit "$env:TEMP\fp-audit.jsonl"
 ```
-*Doar pe scenă densă (comanda „Live dens”): adaugi `--max-det 8000 --analyzers "lying-persistence@1,density-threshold@1,hole-events@1"`; atunci M nu mai apare.*
+*Fără `cyclic-motion@1`, pe scena actuală M nu apare (probat: 30 s, nimic).*
 
 3. Browser `http://localhost:8765/` → **Turn sound on** → F11.
 4. Telefon: `http://192.168.100.119:8765/field` → **Medic** → **Ambulance (main gate)** (IP-ul: `ipconfig`).
