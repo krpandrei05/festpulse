@@ -27,7 +27,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import yaml
+from fp_contracts.ml import Box
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
@@ -73,20 +75,43 @@ def event_place(ds: SynthDataset, ep, event) -> tuple[float, float] | None:
 
 def run_episode(ds: SynthDataset, episode_id: str, source: str = "images",
                 analyzers: str = LIVE_ANALYZERS, weights: Path = rp.DEFAULT_WEIGHTS,
-                imgsz: int | None = None) -> rp.Pipeline:
+                imgsz: int | None = None, jitter_px: float = 0.0, miss: float = 0.0,
+                seed: int = 0, tracker: str = "ground", cache_dir: Path | None = None) -> rp.Pipeline:
     ep = ds.episode(episode_id)
     sensors = [c.sensor_id for c in ep.cameras]
     if source == "labels":
-        detectors = {s: rp.label_detector() for s in sensors}
+        detectors = {s: noisy(rp.label_detector(), jitter_px, miss, seed) for s in sensors}
     else:
-        detectors = {c.sensor_id: rp.image_detector(weights, imgsz or (1280 if c.kind == "drone" else 640))
+        detectors = {c.sensor_id: image_detectors(ds, episode_id, c, weights, imgsz, cache_dir)
                      for c in ep.cameras}
     p = rp.Pipeline(ep, detectors, analyzers, None, PostureRule(), echo=lambda s: None,
-                    activities="cyclic-motion@1")
+                    activities="cyclic-motion@1", tracker=tracker)
     for step in rp.replay(ds, episode_id, sensors, source):
         p.feed(step)
     p.finish()
     return p
+
+
+def image_detectors(ds: SynthDataset, episode_id: str, cam, weights: Path, imgsz: int | None,
+                    cache_dir: Path | None):
+    """The live server's detector for one camera (1280 for kind "drone", 640 otherwise),
+    read from the detection cache when one is given."""
+    size = imgsz or (1280 if cam.kind == "drone" else 640)
+    return rp.image_detector(weights, size, cache_dir, ds.root / "episodes" / episode_id, cam.sensor_id)
+
+
+def noisy(detect, jitter_px: float, miss: float, seed: int):
+    """Label boxes as a detector gives them: edges shaking jitter_px (1.8 px measured with
+    fp-person-det on Unity frames from a fixed camera) and a share of people missed."""
+    if not jitter_px and not miss:
+        return detect
+    rng = np.random.default_rng(seed)
+
+    def f(step):
+        return [Box(b.x1 + rng.normal(0, jitter_px), b.y1 + rng.normal(0, jitter_px),
+                    b.x2 + rng.normal(0, jitter_px), b.y2 + rng.normal(0, jitter_px), b.conf, b.cls)
+                for b in detect(step) if rng.random() >= miss]
+    return f
 
 
 def score(ds: SynthDataset, episode_id: str, p: rp.Pipeline, fall_s: float, fight_s: float,
@@ -151,6 +176,11 @@ def main() -> None:
     p.add_argument("--analyzers", default=LIVE_ANALYZERS)
     p.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
     p.add_argument("--imgsz", type=int, help="force one input size (default: as server.py --live)")
+    p.add_argument("--detections-cache", type=Path,
+                   help="folder of saved detections: the detector runs once per recording and camera")
+    p.add_argument("--jitter-px", type=float, default=0.0, help="labels source: box edge noise, px")
+    p.add_argument("--miss", type=float, default=0.0, help="labels source: share of boxes dropped")
+    p.add_argument("--tracker", choices=("bytetrack", "ground"), default="ground")
     p.add_argument("--fall-s", type=float, default=15.0, help="a fall is caught within this of its start")
     p.add_argument("--fight-s", type=float, default=5.0, help="a fight is caught within this of its start")
     p.add_argument("--near-m", type=float, default=3.0)
@@ -169,7 +199,9 @@ def main() -> None:
         for path in paths:
             for ds, e in episodes(Path(path)):
                 started = time.monotonic()
-                pipe = run_episode(ds, e, args.source, args.analyzers, args.weights, args.imgsz)
+                pipe = run_episode(ds, e, args.source, args.analyzers, args.weights, args.imgsz,
+                                   args.jitter_px, args.miss, tracker=args.tracker,
+                                   cache_dir=args.detections_cache)
                 r = score(ds, e, pipe, args.fall_s, args.fight_s, args.near_m)
                 results.append(r)
                 lat = lambda xs: " ".join("–" if l is None else f"{l:g}s" for _, l in xs) or "none"  # noqa: E731
