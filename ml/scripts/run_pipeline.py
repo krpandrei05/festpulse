@@ -21,6 +21,8 @@ written if --audit is given.
 from __future__ import annotations
 
 import argparse
+import functools
+import hashlib
 import itertools
 import json
 import statistics
@@ -51,6 +53,7 @@ from fp_contracts.ml import Box, FrameObs, SensorWindow, StageContext     # noqa
 from festpulse_ml.data.synth import SynthDataset                          # noqa: E402
 from festpulse_ml.data.synth_windows import EPOCH0                        # noqa: E402
 from festpulse_ml.perception.bridge import Perception, Tracker, episode_camera  # noqa: E402
+from festpulse_ml.perception.ground_tracker import GroundTracker  # noqa: E402
 from festpulse_ml.perception.ground_map import GroundMapper, footprint_bounds  # noqa: E402
 from festpulse_ml.perception.posture import PostureRule                   # noqa: E402
 from festpulse_ml.registry import load as load_analyzer                   # noqa: E402
@@ -148,10 +151,52 @@ class OracleTracker:
         return list(tracked)
 
 
-def image_detector(weights: Path, imgsz: int) -> Callable:
-    from festpulse_ml.perception.bridge import UltralyticsDetector
-    det = UltralyticsDetector(str(weights), imgsz=imgsz)
-    return lambda step: det(str(step.image))
+def image_detector(weights: Path, imgsz: int, cache_dir: Path | None = None,
+                   episode_dir: Path | None = None, sensor: str | None = None) -> Callable:
+    """fp-person-det on a step's image. With cache_dir, detections are read from / written to
+    <cache_dir>/<episode>-<episode.json hash>/<sensor>-<imgsz>-<weights hash>.jsonl, one line
+    per frame, so the detector runs once per recording, camera, input size and weights; the
+    model is loaded only on a cache miss."""
+    model = None
+
+    def run(step: Step) -> list[Box]:
+        nonlocal model
+        if model is None:
+            from festpulse_ml.perception.bridge import UltralyticsDetector
+            model = UltralyticsDetector(str(weights), imgsz=imgsz)
+        return model(str(step.image))
+    if cache_dir is None:
+        return run
+    path = detection_cache_path(cache_dir, episode_dir, sensor, imgsz, weights)
+    cached: dict[int, list[Box]] = {}
+    if path.exists():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            if raw.strip():
+                row = json.loads(raw)
+                cached[row["frame_idx"]] = [Box(*b[:4], conf=b[4], cls=b[5]) for b in row["boxes"]]
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def detect(step: Step) -> list[Box]:
+        k = step.line.frame_idx
+        if k not in cached:
+            cached[k] = run(step)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"frame_idx": k, "boxes": [[round(b.x1, 2), round(b.y1, 2), round(b.x2, 2),
+                                                               round(b.y2, 2), round(b.conf, 4), b.cls]
+                                                              for b in cached[k]]}) + "\n")
+        return cached[k]
+    return detect
+
+
+@functools.lru_cache(maxsize=None)
+def _sha(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def detection_cache_path(cache_dir: Path, episode_dir: Path, sensor: str, imgsz: int, weights: Path) -> Path:
+    ep = Path(episode_dir)
+    return (Path(cache_dir) / f"{ep.name}-{_sha(ep / 'episode.json')[:10]}"
+            / f"{sensor}-{imgsz}-{_sha(Path(weights))[:12]}.jsonl")
 
 
 class Pipeline:
@@ -167,7 +212,8 @@ class Pipeline:
                  audit: Path | None = None, posture: PostureRule | None = None,
                  echo: Callable[[str], None] = print, activities: str = "",
                  stage: Callable[[float], StageContext | None] | None = None,
-                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS):
+                 oracle_ids: bool = False, motion_kinds: tuple[str, ...] | None = MOTION_KINDS,
+                 tracker: str = "ground"):
         """motion_kinds: camera kinds that asym-motion and cyclic-motion run on (None: all).
         From a low fixed camera over a dense crowd, boxes of people one behind the other
         overlap and ByteTrack swaps ids, which those rules read as fights and pits; a drone
@@ -199,7 +245,8 @@ class Pipeline:
         self.perception: dict[str, Perception] = {}
         for s, det in detectors.items():
             self.perception[s] = Perception(detector=det, posture=posture or PostureRule(),
-                                            tracker=OracleTracker() if oracle_ids else Tracker())
+                                            tracker=OracleTracker() if oracle_ids
+                                            else GroundTracker() if tracker == "ground" else Tracker())
         self.frames: dict[str, deque[FrameObs]] = {s: deque() for s in detectors}
         self.next_tick: float | None = None
         self.incidents: dict[str, object] = {}

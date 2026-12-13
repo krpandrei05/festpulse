@@ -82,13 +82,12 @@ def agitated(tracks: dict[int, "Series"], min_span_s: float, min_speed: float, m
     all_tracks = list(tracks.values())
     means = np.array([s.mean_xy for s in all_tracks])
     spreads = np.array([s.spread for s in all_tracks])
-    out = []
-    for s in cand:
-        near = np.linalg.norm(means - s.mean_xy, axis=1) <= crowd_m
-        floor = min(float(np.median(spreads[near])), max_floor_m) if near.sum() >= 5 else 0.0
-        if s.spread >= above_crowd * floor:
-            out.append(s)
-    return out
+    cand_means = np.array([s.mean_xy for s in cand])
+    near = np.linalg.norm(cand_means[:, None, :] - means[None, :, :], axis=2) <= crowd_m
+    with np.errstate(all="ignore"):
+        floor = np.nanmedian(np.where(near, spreads[None, :], np.nan), axis=1)
+    floor = np.where(near.sum(axis=1) >= 5, np.minimum(floor, max_floor_m), 0.0)
+    return [s for s, f in zip(cand, floor) if s.spread >= above_crowd * f]
 
 
 def _torso_horizontal(kp: np.ndarray) -> bool:

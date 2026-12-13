@@ -75,15 +75,19 @@ class Tracker:
             track_buffer=buffer, match_thresh=match, fuse_score=True))
 
     def update(self, boxes: Sequence[Box]) -> list[tuple[int, Box]]:
-        """(track_id, box) for every confirmed track seen in this frame."""
+        """(track_id, detection) for every confirmed track matched in this frame.
+
+        The box is the detection itself, not ByteTrack's Kalman-filtered box: the filter is
+        only for matching ids. Its smoothing lags fast back-and-forth motion and halved a
+        fighter's measured speed (0.93 m/s against 1.45 m/s from the detections), so
+        asym-motion never saw the fight."""
         dets = _Dets(np.array([[b.x1, b.y1, b.x2, b.y2] for b in boxes], dtype=np.float32).reshape(-1, 4),
                      np.array([b.conf for b in boxes], dtype=np.float32),
                      np.zeros(len(boxes), dtype=np.float32))
         out = []
         for row in self._t.update(dets):
-            x1, y1, x2, y2, tid, score, _cls, idx = row[:8]
-            src = boxes[int(idx)]
-            out.append((int(tid), Box(float(x1), float(y1), float(x2), float(y2), src.conf, src.cls)))
+            tid, idx = row[4], row[7]
+            out.append((int(tid), boxes[int(idx)]))
         return out
 
 
@@ -135,7 +139,9 @@ class Perception:
 
     def observe(self, image, ts: float, frame_id: int, camera: Camera) -> FrameObs:
         tracks = []
-        seen = self.tracker.update(self.detector(image))
+        boxes = self.detector(image)
+        seen = (self.tracker.update(boxes, camera, ts) if getattr(self.tracker, "needs_camera", False)
+                else self.tracker.update(boxes))
         present = {tid for tid, _ in seen}
         for tid, box in seen:
             if self.posture is not None and box.cls == "person":

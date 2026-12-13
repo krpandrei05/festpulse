@@ -3,6 +3,7 @@
 import itertools
 import math
 import statistics
+import sys
 from pathlib import Path
 
 import pytest
@@ -210,3 +211,32 @@ def test_a_track_lying_from_its_first_frame_is_not_down_but_a_fall_is():
 def test_a_new_lying_track_where_an_upright_one_was_lost_is_a_fall():
     assert _down_flags([[(1, UP)], [(2, DOWN)]]) == [[False], [True]]              # id changed in the fall
     assert _down_flags([[(1, UP)], [(1, UP), (2, DOWN)]]) == [[False], [False, False]]   # still standing
+
+
+# --- wide is not enough: compare with a standing person's box on the same spot ------------
+
+def test_standing_people_in_the_corners_of_a_steep_wide_view_are_not_down():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # ml/, for demo.scenario
+    from demo.scenario import drone_camera
+    c = drone_camera()
+    cam = Camera.from_pose(c["intrinsics"], c["position"], c["rotation"])
+    rule = PostureRule()
+    corners = [(x, y) for x in (-12.0, -10.0, 10.0, 12.0) for y in (19.0, 21.0, 23.0)]
+    boxes = [standing(cam, x, y) for x, y in corners]
+    assert [b for b in boxes if in_image(b) and rule.is_down(b, cam)] == []
+    across = [lying(cam, x, y, 90) for x, y in corners]
+    assert all(rule.is_down(b, cam) for b in across if in_image(b))
+
+
+def test_two_standing_people_merged_into_one_box_are_not_down_from_a_fixed_camera():
+    cam, line = cam_at("c0")
+    rule = PostureRule()
+    checked = 0
+    for p in line.people:
+        a = standing(cam, *p.ground)
+        b = standing(cam, p.ground[0] + 0.6, p.ground[1])          # a neighbour, side by side
+        merged = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+        if in_image(merged):
+            checked += 1
+            assert rule.measure(merged, cam)["aspect"] < 1.2 or not rule.is_down(merged, cam)
+    assert checked >= 20

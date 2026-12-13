@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 
 import run_pipeline as rp                                        # noqa: E402
-from demo_check import episodes                                  # noqa: E402
+from demo_check import episodes, image_detectors                 # noqa: E402
 
 from festpulse_ml.perception.posture import PostureRule          # noqa: E402
 from festpulse_ml.rules.asym_motion import AsymMotion            # noqa: E402
@@ -55,7 +55,8 @@ def why_not(s, rule: AsymMotion, floor: float) -> str:
     return "agitated"
 
 
-def diagnose(ds, episode_id: str, source: str, weights: Path, imgsz: int | None) -> None:
+def diagnose(ds, episode_id: str, source: str, weights: Path, imgsz: int | None,
+             cache_dir: Path | None = None) -> None:
     ep = ds.episode(episode_id)
     fights = [e for e in ep.events if e.type == "fight"]
     if not fights:
@@ -74,8 +75,8 @@ def diagnose(ds, episode_id: str, source: str, weights: Path, imgsz: int | None)
     if source == "labels":
         dets = {s: recording(s, rp.label_detector()) for s in sensors}
     else:
-        dets = {s: recording(s, rp.image_detector(weights, imgsz or (1280 if kinds[s] == "drone" else 640)))
-                for s in sensors}
+        dets = {c.sensor_id: recording(c.sensor_id, image_detectors(ds, episode_id, c, weights, imgsz, cache_dir))
+                for c in ep.cameras}
     p = rp.Pipeline(ep, dets, rp.DEFAULT_ANALYZERS, None, PostureRule(), echo=lambda s: None)
     tracked: dict[tuple[str, int], list] = {}
     windows: list[tuple[float, object]] = []
@@ -181,10 +182,11 @@ def main() -> None:
     a.add_argument("--source", choices=("images", "labels"), default="images")
     a.add_argument("--weights", type=Path, default=rp.DEFAULT_WEIGHTS)
     a.add_argument("--imgsz", type=int)
+    a.add_argument("--detections-cache", type=Path, help="folder of saved detections (see demo_check.py)")
     args = a.parse_args()
     for path in args.recordings:
         for ds, e in episodes(path):
-            diagnose(ds, e, args.source, args.weights, args.imgsz)
+            diagnose(ds, e, args.source, args.weights, args.imgsz, args.detections_cache)
 
 
 if __name__ == "__main__":

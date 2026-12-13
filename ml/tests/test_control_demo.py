@@ -253,3 +253,23 @@ def test_the_detector_device_is_cuda_only_when_available():
     from festpulse_ml.perception.bridge import default_device
     torch = pytest.importorskip("torch")
     assert default_device() == ("cuda" if torch.cuda.is_available() else "cpu")
+
+
+@pytest.mark.skipif(not rp.DEFAULT_WEIGHTS.exists(), reason="fp-person-det weights not fetched")
+def test_the_detection_cache_gives_the_detector_boxes_without_loading_it(tmp_path, monkeypatch):
+    ds = SynthDataset(ROOT / "contracts" / "dataset-sample")
+    ep_dir = ds.root / "episodes" / "ep-0001"
+    steps = [s for s in rp.replay(ds, "ep-0001", ["c0"], "images")][:3]
+    first = rp.image_detector(rp.DEFAULT_WEIGHTS, 640, tmp_path, ep_dir, "c0")
+    boxes = [first(s) for s in steps]
+
+    import festpulse_ml.perception.bridge as bridge
+
+    def no_model(*a, **k):
+        raise AssertionError("the model was loaded although every frame is cached")
+    monkeypatch.setattr(bridge, "UltralyticsDetector", no_model)
+    again = rp.image_detector(rp.DEFAULT_WEIGHTS, 640, tmp_path, ep_dir, "c0")
+    for s, b in zip(steps, boxes):
+        assert [(round(x.x1, 2), x.cls) for x in again(s)] == [(round(x.x1, 2), x.cls) for x in b]
+    path = rp.detection_cache_path(tmp_path, ep_dir, "c0", 640, rp.DEFAULT_WEIGHTS)
+    assert path.parent.name.startswith("ep-0001-") and path.name.startswith("c0-640-")
